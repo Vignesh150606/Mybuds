@@ -1,0 +1,7 @@
+<resources>
+    <color name="window">#F4F7F7</color>
+    <color name="icon_ground">#0B4F5C</color>
+    <style name="Theme.Mybuds" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
+</resources>
