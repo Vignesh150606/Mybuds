@@ -1,15 +1,22 @@
 package com.mybuds.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,12 +26,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.mybuds.BudsState
+import com.mybuds.R
 import com.mybuds.protocol.BassLevel
 import com.mybuds.protocol.CustomEq
 import com.mybuds.protocol.EqBand
@@ -36,7 +58,7 @@ private const val MAX_NAME = 16
 private val BANDS = listOf(62, 250, 1_000, 4_000, 8_000, 16_000)
 
 @Composable
-fun SoundScreen(buds: BudsState, actions: BudsActions, read: () -> Unit, back: () -> Unit) {
+fun SoundScreen(buds: BudsState, actions: BudsActions, read: () -> Unit, back: (() -> Unit)? = null) {
     val settings = buds.settings
     var naming by rememberSaveable { mutableStateOf(false) }
     if (naming) {
@@ -47,37 +69,41 @@ fun SoundScreen(buds: BudsState, actions: BudsActions, read: () -> Unit, back: (
 
     BudsPage("Sound", buds, read, back) {
         if (settings.preset != null) {
-            item { SectionTitle("Equaliser") }
-            items(PRESETS.entries.toList(), key = { "preset${it.key}" }) { (id, name) ->
-                RadioRow(name, null, settings.preset == id) { actions.setPreset(id) }
-            }
-            items(settings.customEqs.orEmpty(), key = { "custom${it.id}" }) { eq ->
-                val selected = settings.preset == eq.id
-                Column {
-                    RadioRow(eq.name, "Your own", selected) { actions.useCustomEq(eq) }
-                    if (selected) CustomEqEditor(eq, buds.changeFailed, actions)
-                }
+            item { SectionTitle("Equaliser", top = 0) }
+            item {
+                val ids = PRESETS.keys.toList()
+                PillSelector(
+                    PRESETS.values.toList(), ids.indexOf(settings.preset),
+                    Modifier.padding(horizontal = Edge), MaterialTheme.colorScheme.surfaceContainer,
+                ) { actions.setPreset(ids[it]) }
             }
             if (settings.customEqs != null) {
-                item { TextButton({ naming = true }, Modifier.padding(horizontal = 4.dp)) { Text("Add your own") } }
+                item { Spacer(Modifier.height(12.dp)) }
+                item { CustomEqs(settings.customEqs, settings.preset, buds.changeFailed, actions) { naming = true } }
             }
         }
         val boosted = settings.switches[SwitchId.BASS_WAVE]
         if (boosted != null) {
             item { SectionTitle("Bass") }
             item {
-                SwitchRow("BassWave", "Adds bass on top of the equaliser", boosted) {
-                    actions.setSwitch(SwitchId.BASS_WAVE, it)
+                Group {
+                    SwitchRow("BassWave", "Adds bass on top of the equaliser", boosted, R.drawable.ic_bass) {
+                        actions.setSwitch(SwitchId.BASS_WAVE, it)
+                    }
+                    AnimatedVisibility(boosted && settings.bass != null) {
+                        settings.bass?.let { BassSlider(it, buds.changeFailed, actions.setBass) }
+                    }
                 }
             }
-            if (boosted && settings.bass != null) item { BassSlider(settings.bass, buds.changeFailed, actions.setBass) }
         }
         val gaming = settings.switches[SwitchId.GAME_MODE]
         if (gaming != null) {
             item { SectionTitle("Games") }
             item {
-                SwitchRow("Game mode", "Less delay between picture and sound", gaming) {
-                    actions.setSwitch(SwitchId.GAME_MODE, it)
+                Group {
+                    SwitchRow("Game mode", "Less delay between picture and sound", gaming, R.drawable.ic_game) {
+                        actions.setSwitch(SwitchId.GAME_MODE, it)
+                    }
                 }
             }
         }
@@ -85,28 +111,93 @@ fun SoundScreen(buds: BudsState, actions: BudsActions, read: () -> Unit, back: (
 }
 
 @Composable
+private fun CustomEqs(eqs: List<CustomEq>, inUse: Int, failed: Boolean, actions: BudsActions, add: () -> Unit) {
+    Group {
+        eqs.forEach { eq ->
+            val selected = inUse == eq.id
+            RadioRow(eq.name, "Your own", selected, { if (!selected) CurvePreview(eq) }) { actions.useCustomEq(eq) }
+            AnimatedVisibility(selected) { CustomEqEditor(eq, failed, actions) }
+        }
+        TextButton(add, Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) { Text("Add your own") }
+    }
+}
+
+/** A smooth line through the level of each band. */
+private fun DrawScope.curve(levels: List<Int>, range: IntRange, color: Color, stroke: Float) {
+    val points = levels.mapIndexed { index, level ->
+        val up = (level - range.first) / (range.last - range.first).toFloat()
+        Offset(size.width * (index + 0.5f) / levels.size, size.height * (1 - up))
+    }
+    val path = Path()
+    points.forEachIndexed { index, point ->
+        if (index == 0) {
+            path.moveTo(point.x, point.y)
+        } else {
+            val before = points[index - 1]
+            val half = (before.x + point.x) / 2
+            path.cubicTo(half, before.y, half, point.y, point.x, point.y)
+        }
+    }
+    drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round))
+}
+
+@Composable
+private fun CurvePreview(eq: CustomEq) {
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(64.dp, 28.dp)) { curve(eq.bands.map { it.decibels }, eq.min..eq.max, color, 2.dp.toPx()) }
+}
+
+@Composable
 private fun CustomEqEditor(eq: CustomEq, failed: Boolean, actions: BudsActions) {
     // Starts again from what the buds have, also when they turned a change down.
     var levels by remember(eq, failed) { mutableStateOf(eq.bands.map { it.decibels }) }
+    // Locked at first, because a scroll that starts on an upright slider would move it.
+    var editing by rememberSaveable(eq.id) { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
 
-    Column(Modifier.padding(horizontal = Edge)) {
-        eq.bands.forEachIndexed { index, band ->
-            val pitch = if (band.hertz >= 1_000) "${band.hertz / 1_000} kHz" else "${band.hertz} Hz"
-            LevelSlider(
-                pitch,
-                "%+d dB".format(levels[index]).replace("+0", "0"),
-                levels[index],
-                eq.min..eq.max,
-                { level -> levels = levels.toMutableList().also { it[index] = level } },
-                { actions.useCustomEq(eq.copy(bands = eq.bands.zip(levels) { old, level -> old.copy(decibels = level) })) },
-            )
+    Column {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            levels.forEach { level ->
+                Text(
+                    signed(level), Modifier.weight(1f).clearAndSetSemantics {},
+                    style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center,
+                )
+            }
         }
-    }
-    Row(Modifier.padding(horizontal = 4.dp)) {
-        TextButton({ renaming = true }) { Text("Rename") }
-        TextButton({ deleting = true }) { Text("Delete") }
+        val line = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).height(200.dp)
+                .drawBehind { curve(levels, eq.min..eq.max, line, 3.dp.toPx()) },
+        ) {
+            eq.bands.forEachIndexed { index, band ->
+                Fader(
+                    if (band.hertz >= 1_000) "${band.hertz / 1_000} kHz" else "${band.hertz} Hz",
+                    levels[index],
+                    eq.min..eq.max,
+                    editing,
+                    Modifier.weight(1f),
+                    { level -> levels = levels.toMutableList().also { it[index] = level } },
+                    { actions.useCustomEq(eq.copy(bands = eq.bands.zip(levels) { old, level -> old.copy(decibels = level) })) },
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clearAndSetSemantics {}) {
+            eq.bands.forEach { band ->
+                Text(
+                    if (band.hertz >= 1_000) "${band.hertz / 1_000}k" else "${band.hertz}", Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+                )
+            }
+        }
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalButton({ editing = !editing }) { Text(if (editing) "Done" else "Edit levels") }
+            TextButton({ renaming = true }) { Text("Rename") }
+            TextButton({ deleting = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        }
     }
 
     if (renaming) {
@@ -128,11 +219,35 @@ private fun CustomEqEditor(eq: CustomEq, failed: Boolean, actions: BudsActions) 
     }
 }
 
+private fun signed(level: Int) = "%+d".format(level).replace("+0", "0")
+
+/** Material's own slider stood on end, as this version has no upright one to offer. */
+@Composable
+private fun Fader(pitch: String, level: Int, range: IntRange, enabled: Boolean, modifier: Modifier, onChange: (Int) -> Unit, onDone: () -> Unit) {
+    LevelSlider(
+        pitch, "${signed(level)} dB", level, range, enabled,
+        modifier
+            .graphicsLayer {
+                rotationZ = -90f
+                transformOrigin = TransformOrigin(0f, 0f)
+            }
+            .layout { slider, space ->
+                val placed = slider.measure(Constraints.fixed(space.maxHeight, space.maxWidth))
+                layout(space.maxWidth, space.maxHeight) { placed.place(-placed.width, 0) }
+            },
+        onChange, onDone,
+    )
+}
+
 @Composable
 private fun BassSlider(bass: BassLevel, failed: Boolean, setBass: (BassLevel) -> Unit) {
     var level by remember(bass, failed) { mutableIntStateOf(bass.value) }
-    Column(Modifier.padding(horizontal = Edge)) {
-        LevelSlider("Strength", "%+d".format(level).replace("+0", "0"), level, bass.min..bass.max, { level = it }) {
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.SpaceBetween) {
+            Text("Strength", style = MaterialTheme.typography.bodyLarge)
+            Text(signed(level), style = MaterialTheme.typography.titleMedium)
+        }
+        LevelSlider("Strength", signed(level), level, bass.min..bass.max, true, Modifier.fillMaxWidth(), { level = it }) {
             setBass(bass.copy(value = level))
         }
     }
@@ -145,26 +260,34 @@ private fun LevelSlider(
     value: String,
     level: Int,
     range: IntRange,
+    enabled: Boolean,
+    modifier: Modifier,
     onChange: (Int) -> Unit,
     onDone: () -> Unit,
 ) {
-    Column(Modifier.padding(vertical = 4.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Slider(
-            level.toFloat(),
-            { onChange(it.roundToInt()) },
-            Modifier.semantics {
-                contentDescription = label
-                stateDescription = value
-            },
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-            steps = range.last - range.first - 1,
-            onValueChangeFinished = onDone,
-        )
-    }
+    val colors = MaterialTheme.colorScheme
+    Slider(
+        level.toFloat(),
+        { onChange(it.roundToInt()) },
+        modifier.semantics {
+            contentDescription = label
+            stateDescription = value
+        },
+        enabled = enabled,
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        steps = range.last - range.first - 1,
+        onValueChangeFinished = onDone,
+        colors = SliderDefaults.colors(
+            activeTickColor = Color.Transparent,
+            inactiveTickColor = Color.Transparent,
+            // Paler while locked, but still easy to read.
+            disabledThumbColor = colors.primary.copy(alpha = 0.55f),
+            disabledActiveTrackColor = colors.primary.copy(alpha = 0.55f),
+            disabledInactiveTrackColor = colors.secondaryContainer,
+            disabledActiveTickColor = Color.Transparent,
+            disabledInactiveTickColor = Color.Transparent,
+        ),
+    )
 }
 
 @Composable

@@ -1,22 +1,24 @@
 package com.mybuds.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,9 +29,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.mybuds.BudsState
+import com.mybuds.R
 import com.mybuds.protocol.Gesture
 import com.mybuds.protocol.SwitchId
 import com.mybuds.protocol.TouchAction
@@ -64,77 +69,103 @@ private val GESTURES = linkedMapOf(
     Gesture.LONG_HOLD to ("Hold until three beeps" to listOf(TouchAction.NONE, TouchAction.VOLUME_UP, TouchAction.VOLUME_DOWN)),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val SHAPES = mapOf(
+    Gesture.SINGLE_TAP to GestureShape(1),
+    Gesture.DOUBLE_TAP to GestureShape(2),
+    Gesture.TRIPLE_TAP to GestureShape(3),
+    Gesture.LONG_HOLD to GestureShape(1, hold = true),
+)
+
 @Composable
-fun TouchScreen(buds: BudsState, actions: BudsActions, read: () -> Unit, back: () -> Unit) {
-    var bud by rememberSaveable { mutableIntStateOf(1) }
+fun TouchScreen(buds: BudsState, side: Side, showSide: (Side) -> Unit, actions: BudsActions, read: () -> Unit, back: (() -> Unit)? = null) {
     var changing by rememberSaveable { mutableStateOf<Int?>(null) }
     var changingHold by rememberSaveable { mutableStateOf(false) }
     val settings = buds.settings
-    val controls = settings.touch.orEmpty().filter { it.bud == bud }.associateBy { it.gesture }
+    val controls = settings.touch.orEmpty().filter { it.bud == side.bud }.associateBy { it.gesture }
 
     controls[changing]?.let { control ->
-        ActionDialog(control, { changing = null }) { actions.setTouch(control.copy(action = it)) }
+        val (title, choices) = GESTURES.getValue(control.gesture)
+        ChoiceSheet(
+            title, choices.map { it to ACTION_NAMES.getValue(it) }, control.action, { changing = null },
+            { GestureArt(side, control.gesture) },
+        ) { actions.setTouch(control.copy(action = it)) }
     }
     if (changingHold && settings.holdModes != null) {
         HoldDialog(settings.holdModes, { changingHold = false }, actions.setHoldModes)
     }
 
-    BudsPage("Touch controls", buds, read, back) {
+    BudsPage("Touch", buds, read, back) {
         if (settings.touch != null) {
+            item { SideStage(side, showSide) }
+            item { Spacer(Modifier.height(12.dp)) }
             item {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 8.dp)) {
-                    listOf("Left bud", "Right bud").forEachIndexed { index, name ->
-                        SegmentedButton(bud == index + 1, { bud = index + 1 }, SegmentedButtonDefaults.itemShape(index, 2)) {
-                            Text(name)
-                        }
+                Group {
+                    GESTURES.filter { it.key in controls }.forEach { (gesture, about) ->
+                        val action = controls.getValue(gesture).action
+                        LinkRow(
+                            about.first,
+                            ACTION_NAMES[action] ?: "Something Mybuds doesn't know (%02X)".format(action),
+                            leading = { GestureMark(SHAPES.getValue(gesture), LocalSides.current.of(side)) },
+                        ) { changing = gesture }
                     }
                 }
             }
-            items(GESTURES.entries.filter { it.key in controls }, key = { it.key }) { (gesture, about) ->
-                val action = controls.getValue(gesture).action
-                LinkRow(about.first, ACTION_NAMES[action] ?: "Something Mybuds doesn't know (%02X)".format(action)) {
-                    changing = gesture
-                }
-            }
-        }
-        if (settings.holdModes != null) {
-            item { SectionTitle("Both buds") }
-            item {
-                val names = NOISE_MODES.filter { settings.holdModes and it.first != 0 }.joinToString { it.second }
-                LinkRow("Touch and hold", "Goes through $names") { changingHold = true }
-            }
         }
         val photos = settings.switches[SwitchId.TAP_FOR_PHOTO]
-        if (photos != null) {
-            item { SectionTitle("Camera") }
+        if (settings.holdModes != null || photos != null) {
+            item { SectionTitle("Both buds") }
             item {
-                SwitchRow("Take photos with a double tap", "Works while the camera is open", photos) {
-                    actions.setSwitch(SwitchId.TAP_FOR_PHOTO, it)
+                Group {
+                    if (settings.holdModes != null) {
+                        val names = NOISE_MODES.filter { settings.holdModes and it.first != 0 }.joinToString { it.second }
+                        LinkRow("Touch and hold", "Goes through $names", R.drawable.ic_touch) { changingHold = true }
+                    }
+                    if (photos != null) {
+                        SwitchRow("Take photos with a double tap", "Works while the camera is open", photos, R.drawable.ic_camera) {
+                            actions.setSwitch(SwitchId.TAP_FOR_PHOTO, it)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+/** The bud being set up, seen from the side you tap, over the choice between the two. */
 @Composable
-private fun ActionDialog(control: TouchControl, close: () -> Unit, onPick: (Int) -> Unit) {
-    val (title, choices) = GESTURES.getValue(control.gesture)
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                choices.forEach { action ->
-                    RadioRow(ACTION_NAMES.getValue(action), null, control.action == action, edge = false) {
-                        close()
-                        if (action != control.action) onPick(action)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(close) { Text("Cancel") } },
-    )
+private fun SideStage(side: Side, showSide: (Side) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Edge).clip(MaterialTheme.shapes.extraLarge).background(ground(null)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 20.dp), Alignment.Center) {
+            TouchBud(side, SHAPES.getValue(Gesture.SINGLE_TAP), 158.dp)
+        }
+        PillSelector(
+            Side.entries.map { "${it.label} bud" }, side.ordinal,
+            Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), MaterialTheme.colorScheme.surfaceContainer,
+        ) { showSide(Side.entries[it]) }
+    }
+}
+
+/** As many dots as taps, or a bar for a hold. */
+@Composable
+private fun GestureMark(shape: GestureShape, color: Color) {
+    Row(Modifier.width(32.dp), Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)) {
+        if (shape.hold) Box(Modifier.size(26.dp, 8.dp).clip(CircleShape).background(color))
+        else repeat(shape.taps) { Box(Modifier.size(8.dp).clip(CircleShape).background(color)) }
+    }
+}
+
+/** Plays the gesture on the bud it is made on. */
+@Composable
+internal fun GestureArt(side: Side, gesture: Int) = TouchBud(side, SHAPES.getValue(gesture), 104.dp)
+
+/** For drawing the sheet by itself. */
+@Composable
+internal fun GestureChoices(side: Side, gesture: Int, current: Int) {
+    val (title, choices) = GESTURES.getValue(gesture)
+    ChoiceList(title, choices.map { it to ACTION_NAMES.getValue(it) }, current, { GestureArt(side, gesture) }) {}
 }
 
 @Composable

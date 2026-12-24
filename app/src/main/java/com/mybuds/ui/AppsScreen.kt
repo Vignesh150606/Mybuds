@@ -2,20 +2,11 @@ package com.mybuds.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +21,6 @@ import com.mybuds.automation.RuleSettings
 import com.mybuds.protocol.PRESETS
 
 /** Chooses which apps' pauses count. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppsScreen(
     state: ScreenState,
@@ -40,28 +30,28 @@ fun AppsScreen(
     openAppSettings: () -> Unit,
     back: () -> Unit,
 ) {
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Choose apps") }, navigationIcon = { BackButton(back) }) },
-    ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            if (!hasAccess) {
-                item { AccessRequest(openAccess, openAppSettings) }
-                return@LazyColumn
-            }
+    Page("Choose apps", back) {
+        if (!hasAccess) {
+            item { AccessRequest(openAccess, openAppSettings) }
+            return@Page
+        }
+        item {
+            Note(
+                if (state.apps.isEmpty()) "Play something with your buds connected, and the app will show up here."
+                else "Switch to transparency when these apps pause. New apps appear after they play something.",
+            )
+        }
+        if (state.apps.isNotEmpty()) {
             item {
-                Text(
-                    if (state.apps.isEmpty()) "Play something with your buds connected, and the app will show up here."
-                    else "Switch to transparency when these apps pause. New apps appear after they play something.",
-                    Modifier.padding(horizontal = Edge, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-            items(state.apps, key = { it.packageName }) { app ->
-                val ignored = state.rule.ignoredApps
-                SwitchRow(app.name, null, app.packageName !in ignored) { counts ->
-                    updateRule(
-                        state.rule.copy(ignoredApps = if (counts) ignored - app.packageName else ignored + app.packageName),
-                    )
+                Group(Modifier.padding(top = 8.dp)) {
+                    state.apps.forEach { app ->
+                        val ignored = state.rule.ignoredApps
+                        SwitchRow(app.name, null, app.packageName !in ignored) { counts ->
+                            updateRule(
+                                state.rule.copy(ignoredApps = if (counts) ignored - app.packageName else ignored + app.packageName),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -69,7 +59,6 @@ fun AppsScreen(
 }
 
 /** Chooses which equaliser each app plays with. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppSoundsScreen(
     state: ScreenState,
@@ -91,7 +80,7 @@ fun AppSoundsScreen(
 
     changing?.let { app ->
         val current = if (app.isEmpty()) rule.otherAppsSound else rule.appSounds[app]
-        SoundDialog(
+        ChoiceSheet(
             state.apps.find { it.packageName == app }?.name ?: "Every other app",
             // Keeps a choice in the list when its name isn't known yet.
             (listOf(null) + (sounds.keys + setOfNotNull(current))).map { it to if (it == null && app.isNotEmpty()) "Same as every other app" else name(it) },
@@ -108,53 +97,32 @@ fun AppSoundsScreen(
         }
     }
 
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Sound for each app") }, navigationIcon = { BackButton(back) }) },
-    ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            if (!hasAccess) {
-                item { AccessRequest(openAccess, openAppSettings) }
-                return@LazyColumn
+    Page("Sound for each app", back) {
+        if (!hasAccess) {
+            item { AccessRequest(openAccess, openAppSettings) }
+            return@Page
+        }
+        item {
+            Note(
+                if (state.apps.isEmpty()) "Play something with an automation on, and the app will show up here."
+                else "The equaliser changes when one of these apps starts playing. New apps appear after they play something.",
+            )
+        }
+        item {
+            Group(Modifier.padding(top = 8.dp)) {
+                state.apps.forEach { app ->
+                    val own = rule.appSounds[app.packageName]
+                    LinkRow(app.name, if (own == null) "Same as every other app" else name(own)) { changing = app.packageName }
+                }
+                LinkRow("Every other app", name(rule.otherAppsSound)) { changing = "" }
             }
-            item {
-                Text(
-                    if (state.apps.isEmpty()) "Play something with an automation on, and the app will show up here."
-                    else "The equaliser changes when one of these apps starts playing. New apps appear after they play something.",
-                    Modifier.padding(horizontal = Edge, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-            items(state.apps, key = { it.packageName }) { app ->
-                val own = rule.appSounds[app.packageName]
-                LinkRow(app.name, if (own == null) "Same as every other app" else name(own)) { changing = app.packageName }
-            }
-            item { LinkRow("Every other app", name(rule.otherAppsSound)) { changing = "" } }
         }
     }
 }
 
 @Composable
-private fun SoundDialog(title: String, choices: List<Pair<Int?, String>>, current: Int?, close: () -> Unit, onPick: (Int?) -> Unit) {
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                choices.forEach { (sound, name) ->
-                    RadioRow(name, null, sound == current, edge = false) {
-                        close()
-                        onPick(sound)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(close) { Text("Cancel") } },
-    )
-}
-
-@Composable
 private fun AccessRequest(openAccess: () -> Unit, openAppSettings: () -> Unit) {
-    Column(Modifier.padding(horizontal = Edge, vertical = 8.dp), Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.padding(horizontal = Edge + 8.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp)) {
         Text(
             "To tell apps apart, Mybuds needs notification access. Android has no narrower permission for this. " +
                 "Mybuds only checks which app is playing and doesn't read your notifications.",

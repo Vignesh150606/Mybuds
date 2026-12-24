@@ -1,43 +1,48 @@
 package com.mybuds.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mybuds.BudsState
 import com.mybuds.Connection
@@ -47,255 +52,183 @@ import com.mybuds.R
 import com.mybuds.ScreenState
 import com.mybuds.automation.RuleSettings
 import com.mybuds.protocol.ANC_MODE
+import com.mybuds.protocol.BatteryLevel
 import com.mybuds.protocol.OFF_MODE
 import com.mybuds.protocol.TRANSPARENCY_MODE
 
 internal val NOISE_MODES = listOf(ANC_MODE to "ANC", OFF_MODE to "Off", TRANSPARENCY_MODE to "Transparency")
-private val DELAYS = listOf(1_000L, 2_000L, 5_000L, 10_000L)
-private val BATTERY_LEVELS = listOf(0, 10, 20, 30)
 
 class HomeActions(
     val select: (PairedDevice?) -> Unit = {},
-    val updateRule: (RuleSettings) -> Unit = {},
     val setMode: (Int) -> Unit = {},
     val retry: () -> Unit = {},
-    val openApps: () -> Unit = {},
-    val openAppSounds: () -> Unit = {},
-    val openSound: () -> Unit = {},
-    val openTouch: () -> Unit = {},
+    val setFinish: (Finish) -> Unit = {},
+    val openAutomations: () -> Unit = {},
+    val openTouch: (Side) -> Unit = {},
     val openDual: () -> Unit = {},
     val openFind: () -> Unit = {},
     val openDiagnostics: () -> Unit = {},
     val openBluetoothSettings: () -> Unit = {},
-    val openBatterySettings: () -> Unit = {},
-    val openNotificationSettings: () -> Unit = {},
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The buds themselves: how they are, their noise mode, and what is seldom needed. */
 @Composable
-fun HomeScreen(state: ScreenState, unrestricted: Boolean, notificationsOn: Boolean, actions: HomeActions) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(state.selected?.name ?: "Mybuds") },
-                actions = {
-                    if (state.selected != null && state.devices.size > 1) {
-                        TextButton(onClick = { actions.select(null) }) { Text("Change") }
+fun HomeScreen(state: ScreenState, actions: HomeActions) {
+    val mode = state.buds.reportedMode.takeIf { state.buds.connection is Connection.Ready }
+    val ground = ground(mode)
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column {
+            // Stays put while the page scrolls, so the clock is never drawn over text.
+            Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(ground))
+            LazyColumn(Modifier.weight(1f)) {
+                item {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
+                            .background(ground),
+                    ) {
+                        StageTitle(state, actions)
+                        PairStage(state, mode, actions.openTouch)
                     }
-                },
-            )
-        },
-    ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            if (state.selected == null) {
-                devicePicker(state, TestScreenActions(select = actions.select, openBluetoothSettings = actions.openBluetoothSettings))
-                return@LazyColumn
-            }
-            item { BudsStatus(state, actions.retry) }
-            if (state.buds.reportedMode != null) item { NoiseMode(state.buds, actions.setMode) }
-            item { SectionTitle("When media pauses") }
-            item { PauseSettings(state.rule, actions.updateRule, actions.openApps) }
-            item { SectionTitle("During calls") }
-            item {
-                SwitchRow(
-                    "Switch to transparency",
-                    "Lets you hear yourself, then goes back when the call ends",
-                    state.rule.duringCalls,
-                ) { actions.updateRule(state.rule.copy(duringCalls = it)) }
-            }
-            item { SectionTitle("When your buds connect") }
-            item { ConnectSettings(state.rule, actions.updateRule) }
-            item { SectionTitle("When an app plays") }
-            item {
-                val count = state.rule.appSounds.size
-                LinkRow(
-                    "Sound for each app",
-                    when {
-                        count == 1 -> "1 app has its own equaliser"
-                        count > 1 -> "$count apps have their own equaliser"
-                        else -> "Give music and videos their own equaliser"
-                    },
-                    actions.openAppSounds,
-                )
-            }
-            item { SectionTitle("Low battery") }
-            item { LowBatterySettings(state.rule, actions.updateRule, notificationsOn, actions.openNotificationSettings) }
-            if (state.rule.anyOn && !unrestricted) item { BatteryAdvice(actions.openBatterySettings) }
-            item { SectionTitle("Your buds") }
-            item { LinkRow("Sound", "Equaliser, bass and game mode", actions.openSound) }
-            item { LinkRow("Touch controls", "What taps and holds do, and taking photos", actions.openTouch) }
-            item { LinkRow("Dual connection", "Stay connected to two devices", actions.openDual) }
-            item { LinkRow("Find my buds", "Play a loud sound from them", actions.openFind) }
-            item {
-                HorizontalDivider(Modifier.padding(horizontal = Edge, vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                LinkRow("Diagnostics", "Test mode codes and share the connection log", actions.openDiagnostics)
+                }
+                if (state.selected == null) {
+                    devicePicker(state, TestScreenActions(select = actions.select, openBluetoothSettings = actions.openBluetoothSettings))
+                    item { Spacer(Modifier.navigationBarsPadding().height(24.dp)) }
+                    return@LazyColumn
+                }
+                item {
+                    AnimatedVisibility(mode != null) { NoiseMode(state.buds, actions.setMode) }
+                }
+                item { Spacer(Modifier.height(16.dp)) }
+                item {
+                    Group {
+                        LinkRow("Automations", summary(state.rule), R.drawable.ic_automation, onClick = actions.openAutomations)
+                    }
+                }
+                item { Spacer(Modifier.height(12.dp)) }
+                item {
+                    Group {
+                        LinkRow("Find my buds", "Play a loud sound from them", R.drawable.ic_find, onClick = actions.openFind)
+                        LinkRow("Dual connection", "Stay connected to two devices", R.drawable.ic_devices, onClick = actions.openDual)
+                        LinkRow("Diagnostics", "Test mode codes and share the connection log", R.drawable.ic_diagnostics, onClick = actions.openDiagnostics)
+                    }
+                }
+                item { FinishPicker(actions.setFinish) }
+                item { Spacer(Modifier.height(24.dp)) }
             }
         }
     }
 }
 
+/** The automations that are on, in a few words. */
+private fun summary(rule: RuleSettings): String {
+    val on = listOfNotNull(
+        "pauses".takeIf { rule.switchOnPause },
+        "calls".takeIf { rule.duringCalls },
+        "connecting".takeIf { rule.modeOnConnect != null },
+        "app sounds".takeIf { rule.appSounds.isNotEmpty() || rule.otherAppsSound != null },
+        "low battery".takeIf { rule.lowBatteryPercent > 0 },
+    )
+    return if (on.isEmpty()) "Nothing is on yet" else "On for " + on.joinToString()
+}
+
 @Composable
-private fun BudsStatus(state: ScreenState, retry: () -> Unit) {
+private fun StageTitle(state: ScreenState, actions: HomeActions) {
     val connection = state.buds.connection
     val failed = connection is Connection.Failed && connection.why != Failure.REFUSED
-    val text = when (connection) {
-        Connection.Idle -> if (state.rule.anyOn) "Waiting for your buds to connect" else "Not connected"
-        is Connection.Trying -> "Connecting"
-        is Connection.Ready -> "Connected"
-        is Connection.Failed -> when (connection.why) {
-            Failure.REFUSED -> "Couldn't reach the buds. Take them out of the case, and close HeyMelody if it's open."
-            Failure.SILENT -> "The buds didn't answer. Open Diagnostics and share the log."
-            Failure.DROPPED ->
-                if (state.rule.anyOn) "The connection dropped. Trying again shortly." else "The connection dropped."
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp), Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                state.selected?.name ?: "Mybuds",
+                Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            if (state.selected != null && state.devices.size > 1) {
+                TextButton(onClick = { actions.select(null) }) { Text("Change") }
+            }
         }
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+        if (state.selected == null) return@Column
         Text(
-            text,
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            when (connection) {
+                Connection.Idle -> if (state.rule.anyOn) "Waiting for your buds to connect" else "Not connected"
+                is Connection.Trying -> "Connecting"
+                is Connection.Ready -> "Connected"
+                is Connection.Failed -> when (connection.why) {
+                    Failure.REFUSED -> "Couldn't reach the buds. Take them out of the case, and close HeyMelody if it's open."
+                    Failure.SILENT -> "The buds didn't answer. Open Diagnostics and share the log."
+                    Failure.DROPPED ->
+                        if (state.rule.anyOn) "The connection dropped. Trying again shortly." else "The connection dropped."
+                }
+            },
+            Modifier.padding(end = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodyLarge,
             color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         )
-        if (connection is Connection.Trying) LinearProgressIndicator(Modifier.fillMaxWidth())
-        state.battery?.let { BatteryRow(it) }
+        if (connection is Connection.Trying) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp))
+        }
         if (connection is Connection.Idle || connection is Connection.Failed) {
-            FilledTonalButton(retry) { Text("Connect now") }
+            Button(actions.retry, Modifier.padding(top = 8.dp)) { Text("Connect now") }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Both buds and the case in the sound around them, each over its own battery level. */
 @Composable
-private fun PauseSettings(rule: RuleSettings, update: (RuleSettings) -> Unit, openApps: () -> Unit) {
-    Column {
-        SwitchRow(
-            "Switch to transparency",
-            "Works with any app that plays audio or video",
-            rule.switchOnPause,
-        ) { update(rule.copy(switchOnPause = it)) }
-        AnimatedVisibility(rule.switchOnPause) {
-            Column {
-                SwitchRow(
-                    "Go back when it resumes",
-                    "Returns to the mode you were in, unless you changed it yourself",
-                    rule.restoreOnResume,
-                ) { update(rule.copy(restoreOnResume = it)) }
-                Column(Modifier.padding(horizontal = Edge, vertical = 12.dp)) {
-                    Text("Wait before switching", style = MaterialTheme.typography.bodyLarge)
-                    Supporting("Stops track changes from counting as a pause")
-                    FlowRow(
-                        Modifier.padding(top = 4.dp).selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DELAYS.forEach { delay ->
-                            FilterChip(
-                                selected = rule.pauseDelayMs == delay,
-                                onClick = { update(rule.copy(pauseDelayMs = delay)) },
-                                label = { Text("${delay / 1000} s") },
-                            )
-                        }
-                    }
+private fun PairStage(state: ScreenState, mode: Int?, openTouch: (Side) -> Unit) {
+    val ready = state.buds.connection is Connection.Ready
+    val battery = state.battery
+    Box(Modifier.fillMaxWidth()) {
+        SoundField(mode, Modifier.fillMaxWidth().height(220.dp).padding(top = 12.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 16.dp, bottom = 20.dp)) {
+            val known = battery != null
+            BudColumn(Side.LEFT, ready, battery?.left, known, state.selected != null, openTouch)
+            Column(Modifier.weight(0.8f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.height(190.dp), Alignment.BottomCenter) {
+                    Case(LocalFinish.current, battery?.case?.charging == true, Modifier.width(76.dp).padding(bottom = 6.dp))
                 }
-                val ignored = rule.ignoredApps.size
-                LinkRow(
-                    "Choose apps",
-                    when (ignored) {
-                        0 -> "Every app counts"
-                        1 -> "1 app ignored"
-                        else -> "$ignored apps ignored"
-                    },
-                    openApps,
-                )
+                if (known) Level("Case", battery.case, Modifier.semantics(mergeDescendants = true) {})
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LowBatterySettings(
-    rule: RuleSettings,
-    update: (RuleSettings) -> Unit,
-    notificationsOn: Boolean,
-    openNotificationSettings: () -> Unit,
-) {
-    Column(Modifier.padding(horizontal = Edge)) {
-        Text("Notify me when a bud drops to", style = MaterialTheme.typography.bodyLarge)
-        FlowRow(
-            Modifier.padding(top = 4.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BATTERY_LEVELS.forEach { percent ->
-                FilterChip(
-                    selected = rule.lowBatteryPercent == percent,
-                    onClick = { update(rule.copy(lowBatteryPercent = percent)) },
-                    label = { Text(if (percent == 0) "Off" else "$percent%") },
-                )
-            }
-        }
-        if (rule.lowBatteryPercent > 0 && !notificationsOn) {
-            Text(
-                "Notifications are off for Mybuds, so this can't warn you.",
-                Modifier.padding(top = 8.dp, bottom = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-            FilledTonalButton(openNotificationSettings) { Text("Open notification settings") }
+            BudColumn(Side.RIGHT, ready, battery?.right, known, state.selected != null, openTouch)
         }
     }
 }
 
 @Composable
-internal fun LinkRow(title: String, supporting: String, onClick: () -> Unit) {
+private fun RowScope.BudColumn(side: Side, ready: Boolean, level: BatteryLevel?, known: Boolean, selected: Boolean, openTouch: (Side) -> Unit) {
     Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = Edge, vertical = 12.dp),
+        Modifier.weight(1.3f).clip(MaterialTheme.shapes.large)
+            .clickable(enabled = selected, onClickLabel = "Open touch controls", role = Role.Button) { openTouch(side) }
+            .semantics(mergeDescendants = true) { if (!known) contentDescription = "${side.label} bud" },
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
-        Supporting(supporting)
+        LiftedBud(side, ready, Modifier.height(190.dp))
+        if (known) Level(side.label, level)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ConnectSettings(rule: RuleSettings, update: (RuleSettings) -> Unit) {
-    Column(Modifier.padding(horizontal = Edge)) {
-        Text("Start in", style = MaterialTheme.typography.bodyLarge)
-        FlowRow(
-            Modifier.padding(top = 4.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            (listOf(null to "The last mode") + NOISE_MODES).forEach { (mode, name) ->
-                FilterChip(
-                    selected = rule.modeOnConnect == mode,
-                    onClick = { update(rule.copy(modeOnConnect = mode)) },
-                    label = { Text(name) },
-                )
-            }
-        }
+private fun Level(name: String, level: BatteryLevel?, modifier: Modifier = Modifier) {
+    Column(modifier.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(level?.let { "${it.percent}%" } ?: "Unknown", style = if (level == null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge)
+        Text(name, style = MaterialTheme.typography.bodyMedium)
+        if (level?.charging == true) Text("Charging", style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NoiseMode(buds: BudsState, setMode: (Int) -> Unit) {
-    Column(Modifier.padding(horizontal = Edge, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            NOISE_MODES.forEachIndexed { index, (mode, name) ->
-                SegmentedButton(
-                    buds.reportedMode == mode,
-                    { setMode(mode) },
-                    SegmentedButtonDefaults.itemShape(index, NOISE_MODES.size),
-                    icon = {}, // The names need the room.
-                ) { Text(name, maxLines = 1) }
-            }
-        }
+    Column(Modifier.padding(horizontal = Edge).padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
+        PillSelector(
+            NOISE_MODES.map { it.second },
+            NOISE_MODES.indexOfFirst { it.first == buds.reportedMode },
+            ground = MaterialTheme.colorScheme.surfaceContainer,
+            top = { ModeGlyph(NOISE_MODES[it].first, Modifier.size(52.dp, 22.dp)) },
+        ) { setMode(NOISE_MODES[it].first) }
         if (buds.refusedMode != null) {
             Text(
                 "The buds didn't change mode. Try it again.",
+                Modifier.padding(horizontal = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -303,39 +236,33 @@ private fun NoiseMode(buds: BudsState, setMode: (Int) -> Unit) {
     }
 }
 
+/** Matches the drawings to the buds. */
 @Composable
-internal fun SwitchRow(title: String, supporting: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun FinishPicker(setFinish: (Finish) -> Unit) {
+    val current = LocalFinish.current
     Row(
-        Modifier
-            .fillMaxWidth()
-            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = Edge, vertical = 12.dp),
-        Arrangement.spacedBy(16.dp),
-        Alignment.CenterVertically,
+        Modifier.fillMaxWidth().padding(start = Edge + 16.dp, end = Edge + 4.dp, top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (supporting != null) Supporting(supporting)
+            Text("Bud colour", style = MaterialTheme.typography.bodyLarge)
+            Supporting(current.label)
         }
-        Switch(checked, onCheckedChange = null)
+        Row(Modifier.selectableGroup()) {
+            Finish.entries.forEach { finish ->
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape)
+                        .selectable(finish == current, role = Role.RadioButton) { setFinish(finish) }
+                        .semantics { contentDescription = finish.label },
+                    Alignment.Center,
+                ) {
+                    val ring = if (finish == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                    Box(
+                        Modifier.size(34.dp).border(if (finish == current) 2.dp else 1.dp, ring, CircleShape)
+                            .padding(5.dp).clip(CircleShape).background(finish.mid),
+                    )
+                }
+            }
+        }
     }
-}
-
-@Composable
-private fun BatteryAdvice(open: () -> Unit) {
-    Column(Modifier.padding(horizontal = Edge, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-        Text("Keep it running", style = MaterialTheme.typography.bodyLarge)
-        Supporting("Your phone may stop this in the background. In app settings, open Battery and allow background activity.")
-        FilledTonalButton(open) { Text("Open app settings") }
-    }
-}
-
-@Composable
-internal fun Supporting(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-internal fun BackButton(onClick: () -> Unit) {
-    IconButton(onClick) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
 }

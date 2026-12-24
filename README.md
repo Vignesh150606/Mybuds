@@ -7,7 +7,7 @@ starting with switching to transparency when audio or video pauses.
 
 Confirmed on real Nord Buds 3: connecting, battery, pause to transparency (on an earlier version), mode on connect after turning
 Bluetooth off and on, and every setting below except taking a photo with a double tap. The rest passes
-its tests but still needs trying by hand.
+its tests but still needs trying by hand. The redesigned screens in 0.8 have been tested with pretend buds only.
 
 Automations:
 
@@ -26,6 +26,9 @@ Settings kept on the buds, the ones HeyMelody offers for this model:
 - **Touch controls:** each tap and hold for each bud, the modes that touch and hold goes through, double tap for photos
 - **Dual connection:** on or off, and which devices the buds know
 - **Find my buds:** a loud sound that stops by itself after 30 seconds
+
+The app has four tabs: **Buds**, **Automations**, **Sound** and **Touch**. Your own left and right bud are drawn on them,
+in gray, white or blue. [DESIGN.md](DESIGN.md) explains the look.
 
 **Diagnostics** has the connection, battery, mode test, feature check and a shareable log.
 

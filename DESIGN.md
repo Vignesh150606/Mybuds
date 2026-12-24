@@ -1,0 +1,31 @@
+# Design
+
+Mybuds shows the user's own pair of buds, and the sound around them.
+
+## The stage
+- Left and right are always drawn facing each other over the case, on every page that is about both.
+- The lines behind them are the sound around you. They pass straight through in transparency, go flat near the buds
+  with ANC, and get weaker when noise modes are off. The ground changes colour with the mode.
+- The lines move when a page opens or the mode changes, then rest. Nothing keeps drawing in the background.
+- A mode is shown only after the buds report it.
+- The drawings are made in code (`ui/BudArt.kt`). No product photos or logos.
+
+## Colour
+- Deep blue ink `#1B4B66` for actions and what is chosen. Cool neutrals for everything else.
+- Grounds: ANC `#B1CADA`, off `#D3D9DC`, transparency `#C4E6EC`, each with a dark version.
+- Blue is left and red is right, as on hi-fi leads. These two are used for nothing else.
+- Every Material colour role is set in `ui/Theme.kt`. Otherwise Material's own purple shows in sheets and dialogs.
+
+## Type
+The phone's own typeface. Weight and size do the work.
+
+## Parts
+- Four tabs: Buds, Automations, Sound, Touch. Other pages open from a tab and Back returns to it.
+- Rows that belong together share one block (`Group`). Short choices use `PillSelector`, longer lists a bottom sheet.
+- Dialogs only for deleting, naming, picking hold modes, and before the loud find sound.
+- Icons: 24 dp, 2 dp round strokes.
+
+## Motion
+- Tabs fade through. Pages opened from a tab slide in.
+- The buds rise when they connect, turn over when the side changes, and play a gesture on the bud it is made on.
+- Everything follows Android's Remove animations setting.

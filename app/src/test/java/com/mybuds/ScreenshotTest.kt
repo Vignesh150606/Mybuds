@@ -1,6 +1,7 @@
 package com.mybuds
 
 import android.graphics.Bitmap
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -12,19 +13,28 @@ import com.mybuds.protocol.BatteryLevel
 import com.mybuds.protocol.BassLevel
 import com.mybuds.protocol.Command
 import com.mybuds.protocol.Frame
+import com.mybuds.protocol.Gesture
 import com.mybuds.protocol.LinkedDevice
 import com.mybuds.protocol.SettingsReplies
 import com.mybuds.protocol.SwitchId
+import com.mybuds.protocol.TouchAction
+import com.mybuds.ui.AppFrame
 import com.mybuds.ui.AppSoundsScreen
 import com.mybuds.ui.AppsScreen
+import com.mybuds.ui.AutomationActions
+import com.mybuds.ui.AutomationsScreen
 import com.mybuds.ui.BudsActions
 import com.mybuds.ui.DualConnectionScreen
 import com.mybuds.ui.FindScreen
+import com.mybuds.ui.Finish
+import com.mybuds.ui.GestureChoices
 import com.mybuds.ui.HomeActions
 import com.mybuds.ui.HomeScreen
 import com.mybuds.ui.MybudsTheme
 import com.mybuds.ui.PermissionScreen
+import com.mybuds.ui.Side
 import com.mybuds.ui.SoundScreen
+import com.mybuds.ui.Tab
 import com.mybuds.ui.TestScreen
 import com.mybuds.ui.TestScreenActions
 import com.mybuds.ui.TouchScreen
@@ -55,14 +65,14 @@ abstract class ScreenshotTest {
         buds = BudsState(
             Connection.Ready("Classic"),
             Battery(BatteryLevel(100, false), BatteryLevel(95, false), BatteryLevel(70, true)),
-            reportedMode = 1, refusedMode = 8,
+            reportedMode = 1,
         ),
     )
 
     protected val on = RuleSettings(switchOnPause = true, duringCalls = true, lowBatteryPercent = 20)
 
-    protected fun shoot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
-        compose.setContent { MybudsTheme(dark, content) }
+    protected fun shoot(name: String, dark: Boolean = false, finish: Finish = Finish.GRAY, content: @Composable () -> Unit) {
+        compose.setContent { MybudsTheme(dark, finish, content) }
         val image = compose.onRoot().captureToImage().asAndroidBitmap()
         val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
         file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -79,16 +89,41 @@ class HomeScreenshotTest : ScreenshotTest() {
         val apps = listOf(MediaApp("a", "Podcasts"), MediaApp("b", "Spotify"), MediaApp("c", "YouTube"))
         AppSoundsScreen(ready.copy(apps = apps, rule = on.copy(appSounds = mapOf("b" to 5))), true, {}, {}, {}, {}, {})
     }
-    @Test @Config(qualifiers = "w411dp-h1700dp-xhdpi") fun homeWholePage() = shoot("home-whole-page") {
-        HomeScreen(ready.copy(rule = on), false, false, HomeActions())
-    }
-    @Test fun homeOff() = shoot("home-off") { HomeScreen(ready.copy(buds = BudsState()), true, true, HomeActions()) }
-    @Test fun homeOn() = shoot("home-on") { HomeScreen(ready.copy(rule = on), false, true, HomeActions()) }
-    @Test fun homeOnDark() = shoot("home-on-dark", dark = true) { HomeScreen(ready.copy(rule = on), false, true, HomeActions()) }
+    @Composable private fun Home(state: ScreenState) = AppFrame(Tab.BUDS, { it }, state.selected != null, {}) { HomeScreen(state, HomeActions()) }
 
-    @Test @Config(fontScale = 1.5f) fun homeLargeText() = shoot("home-large-text") {
-        HomeScreen(ready.copy(rule = on, buds = BudsState(Connection.Failed(Failure.REFUSED))), false, true, HomeActions())
+    private fun inMode(mode: Int?) = ready.copy(rule = on, buds = ready.buds.copy(reportedMode = mode))
+
+    @Test @Config(qualifiers = "w411dp-h1100dp-xhdpi") fun homeWholePage() = shoot("home-whole-page") {
+        Home(ready.copy(rule = on, buds = ready.buds.copy(refusedMode = 4)))
     }
+    @Test fun homeAnc() = shoot("home-anc") { Home(inMode(1)) }
+    @Test fun homeAncDark() = shoot("home-anc-dark", dark = true) { Home(inMode(1)) }
+    @Test fun homeOff() = shoot("home-off", finish = Finish.WHITE) { Home(inMode(2)) }
+    @Test fun homeTransparency() = shoot("home-transparency", finish = Finish.BLUE) { Home(inMode(4)) }
+    @Test fun homeTransparencyDark() = shoot("home-transparency-dark", dark = true, finish = Finish.WHITE) { Home(inMode(4)) }
+    @Test fun homeIdle() = shoot("home-idle") { Home(ready.copy(buds = BudsState())) }
+    @Test fun homeConnecting() = shoot("home-connecting", dark = true) { Home(ready.copy(buds = BudsState(Connection.Trying("Classic")))) }
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun homeOneBudUnknown() = shoot("home-unknown-battery") {
+        Home(ready.copy(buds = ready.buds.copy(battery = Battery(BatteryLevel(8, false), null, null))))
+    }
+    @Test fun homePicker() = shoot("home-picker") {
+        Home(ScreenState(devices = listOf(buds, PairedDevice("2", "Car audio"))))
+    }
+
+    @Test @Config(fontScale = 1.5f) fun homeLargeText() = shoot("home-large-text") { Home(inMode(1)) }
+    @Test @Config(fontScale = 1.5f) fun homeFailedLargeText() = shoot("home-failed-large-text") {
+        Home(ready.copy(rule = on, buds = BudsState(Connection.Failed(Failure.REFUSED))))
+    }
+
+    @Composable private fun Automations(rule: RuleSettings, unrestricted: Boolean = true, notifications: Boolean = true) =
+        AppFrame(Tab.AUTOMATIONS, { it }, true, {}) { AutomationsScreen(rule, unrestricted, notifications, AutomationActions()) }
+
+    @Test @Config(qualifiers = "w411dp-h1400dp-xhdpi") fun automations() = shoot("automations") { Automations(on, false, false) }
+    @Test fun automationsOff() = shoot("automations-off") { Automations(RuleSettings()) }
+    @Test @Config(qualifiers = "w411dp-h1100dp-xhdpi") fun automationsDark() = shoot("automations-dark", dark = true) {
+        Automations(on.copy(pauseDelayMs = 10_000, restoreOnResume = false, modeOnConnect = 4))
+    }
+    @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1700dp-xhdpi") fun automationsLargeText() = shoot("automations-large-text") { Automations(on) }
 }
 
 class SettingsScreenshotTest : ScreenshotTest() {
@@ -103,14 +138,24 @@ class SettingsScreenshotTest : ScreenshotTest() {
     )
     private val set = ready.buds.copy(settings = settings)
 
-    @Test @Config(qualifiers = "w411dp-h1300dp-xhdpi") fun sound() = shoot("sound") { SoundScreen(set, BudsActions(), {}, {}) }
-    @Test @Config(fontScale = 1.5f) fun soundLargeText() = shoot("sound-large-text") {
-        SoundScreen(set.copy(changeFailed = true, settings = settings.copy(preset = 5)), BudsActions(), {}, {})
+    @Composable private fun Sound(buds: BudsState) = AppFrame(Tab.SOUND, { it }, true, {}) { SoundScreen(buds, BudsActions(), {}) }
+    @Composable private fun Touch(buds: BudsState, side: Side) =
+        AppFrame(Tab.TOUCH, { it }, true, {}) { TouchScreen(buds, side, {}, BudsActions(), {}) }
+
+    @Test @Config(qualifiers = "w411dp-h1150dp-xhdpi") fun sound() = shoot("sound") { Sound(set) }
+    @Test @Config(qualifiers = "w411dp-h1150dp-xhdpi") fun soundDark() = shoot("sound-dark", dark = true) { Sound(set) }
+    @Test fun soundPreset() = shoot("sound-preset") { Sound(set.copy(settings = settings.copy(preset = 5))) }
+    @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1300dp-xhdpi") fun soundLargeText() = shoot("sound-large-text") {
+        Sound(set.copy(changeFailed = true))
     }
-    @Test fun touch() = shoot("touch") { TouchScreen(set, BudsActions(), {}, {}) }
+    @Test @Config(qualifiers = "w411dp-h1100dp-xhdpi") fun touch() = shoot("touch-left") { Touch(set, Side.LEFT) }
+    @Test fun touchRight() = shoot("touch-right-dark", dark = true, finish = Finish.WHITE) { Touch(set, Side.RIGHT) }
+    @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1300dp-xhdpi") fun touchLargeText() = shoot("touch-large-text") { Touch(set, Side.LEFT) }
+    @Test fun gesture() = shoot("gesture-sheet") { Surface { GestureChoices(Side.RIGHT, Gesture.DOUBLE_TAP, TouchAction.NEXT) } }
+    @Test fun finding() = shoot("finding") { FindScreen(set.copy(finding = true), BudsActions(), {}) }
     @Test fun dual() = shoot("dual-dark", dark = true) { DualConnectionScreen(set, BudsActions(), {}, {}) }
     @Test fun find() = shoot("find") { FindScreen(set, BudsActions(), {}) }
-    @Test fun notConnected() = shoot("settings-not-connected") { TouchScreen(BudsState(), BudsActions(), {}, {}) }
+    @Test fun notConnected() = shoot("settings-not-connected") { Touch(BudsState(), Side.LEFT) }
 }
 
 class DiagnosticsScreenshotTest : ScreenshotTest() {

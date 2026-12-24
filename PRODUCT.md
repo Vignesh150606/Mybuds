@@ -19,6 +19,7 @@ Make the buds react to what the phone is doing. First rule: when audio or video 
 ## Capabilities and Constraints
 - Automations: pause, calls, mode on connect, sound for each app, low battery warning, quick settings tile.
 - Settings on the buds: noise mode, equaliser, bass, game mode, touch controls, dual connection, find my buds.
+- The buds are drawn in the colour the user picks: gray, white or blue.
 - The find sound is loud. It always asks first and always stops by itself.
 - Names and addresses of other devices the buds know are never logged.
 - Notification access is optional and only for telling apps apart. Notifications are never read.
