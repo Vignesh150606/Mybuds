@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.util.Log
 import com.mybuds.automation.RuleSettings
 import com.mybuds.link.BudsLink
 import com.mybuds.link.BudsUuids
@@ -55,7 +56,7 @@ class BudsHub(private val app: Context) {
     private val prefs = app.getSharedPreferences("mybuds", Context.MODE_PRIVATE)
     private val local = MutableStateFlow(ScreenState(apps = loadApps()))
     private val _rule = MutableStateFlow(loadRule())
-    private val session = BudsSession(scope, ::log)
+    val session = BudsSession(scope, ::log)
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
     private var paired: List<BluetoothDevice> = emptyList()
 
@@ -117,6 +118,14 @@ class BudsHub(private val app: Context) {
         val offered = device.uuids.orEmpty().map { it.uuid }
         log("Services offered: ${offered.joinToString().ifEmpty { "none listed" }}")
 
+        // The phone's own earbuds service often holds this channel. Being refused also closes its
+        // connection for a while, so trying again soon after gets through.
+        if (BudsUuids.CONTROL in offered) {
+            return CONTROL_WAITS_MS.map { wait ->
+                { RfcommLink(device, BudsUuids.CONTROL, "Classic, control channel", scope, wait) as BudsLink }
+            }
+        }
+
         // Services the buds list come first; the rest are still worth a try.
         val serial = listOf(
             BudsUuids.CONTROL to "Classic, control channel",
@@ -145,12 +154,16 @@ class BudsHub(private val app: Context) {
 
     /** The mode to go back to, kept because the buds may be put away while in transparency. */
     var modeToRestore: Int?
-        get() = prefs.getInt(KEY_RESTORE, -1).takeIf { it >= 0 }
-        set(value) = prefs.edit { putInt(KEY_RESTORE, value ?: -1) }
+        get() = getOptional(KEY_RESTORE)
+        set(value) = prefs.edit { putInt(KEY_RESTORE, value ?: NONE) }
+
+    private fun getOptional(key: String) = prefs.getInt(key, NONE).takeIf { it != NONE }
 
     suspend fun readMode(): Int? = session.readMode()
 
     fun refreshBattery() = session.refreshBattery()
+
+    fun checkFeatures() = session.checkFeatures()
 
     /** Remembers an app that has played media, so it can be offered in the app list. */
     fun sawApp(packageName: String) {
@@ -177,6 +190,9 @@ class BudsHub(private val app: Context) {
             putStringSet(KEY_IGNORED, rule.ignoredApps)
             putBoolean(KEY_CALLS, rule.duringCalls)
             putInt(KEY_LOW_BATTERY, rule.lowBatteryPercent)
+            putInt(KEY_CONNECT_MODE, rule.modeOnConnect ?: NONE)
+            putStringSet(KEY_APP_SOUNDS, rule.appSounds.mapTo(HashSet()) { "${it.key}=${it.value}" })
+            putInt(KEY_OTHER_SOUND, rule.otherAppsSound ?: NONE)
         }
         _rule.value = rule
     }
@@ -190,6 +206,10 @@ class BudsHub(private val app: Context) {
             prefs.getStringSet(KEY_IGNORED, defaults.ignoredApps).orEmpty().toSet(),
             prefs.getBoolean(KEY_CALLS, defaults.duringCalls),
             prefs.getInt(KEY_LOW_BATTERY, defaults.lowBatteryPercent),
+            getOptional(KEY_CONNECT_MODE),
+            prefs.getStringSet(KEY_APP_SOUNDS, emptySet()).orEmpty()
+                .associate { it.substringBefore('=') to it.substringAfter('=').toInt() },
+            getOptional(KEY_OTHER_SOUND),
         )
     }
 
@@ -198,12 +218,15 @@ class BudsHub(private val app: Context) {
     fun log(line: String) {
         val stamped = "${LocalTime.now().format(clock)}  $line"
         local.update { it.copy(log = (it.log + stamped).takeLast(MAX_LOG)) }
+        if (BuildConfig.DEBUG) Log.d("Mybuds", line)
     }
 
     private fun PairedDevice.looksLikeBuds() = name.contains("buds", ignoreCase = true)
 
     private companion object {
         const val MAX_LOG = 1_000
+        const val NONE = -1
+        val CONTROL_WAITS_MS = listOf(0L, 500L, 1_500L, 3_000L)
         const val KEY_DEVICE = "device"
         const val KEY_PAUSE = "switch_on_pause"
         const val KEY_RESUME = "restore_on_resume"
@@ -211,6 +234,9 @@ class BudsHub(private val app: Context) {
         const val KEY_IGNORED = "ignored_apps"
         const val KEY_CALLS = "during_calls"
         const val KEY_LOW_BATTERY = "low_battery_percent"
+        const val KEY_CONNECT_MODE = "mode_on_connect"
+        const val KEY_APP_SOUNDS = "app_sounds"
+        const val KEY_OTHER_SOUND = "other_apps_sound"
         const val KEY_RESTORE = "mode_to_restore"
         const val KEY_APPS = "media_apps"
     }

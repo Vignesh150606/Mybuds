@@ -184,8 +184,8 @@ class TransparencyRuleTest {
         }
 
     private companion object {
-        const val OFF = 1
-        const val TRANSPARENCY = 2
-        const val ANC = 8
+        const val OFF = 2
+        const val TRANSPARENCY = 4
+        const val ANC = 1
     }
 }

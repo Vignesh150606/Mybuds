@@ -19,11 +19,13 @@ class RfcommLink(
     uuid: UUID,
     override val label: String,
     private val scope: CoroutineScope,
+    private val waitMs: Long = 0,
 ) : BudsLink {
     override val incoming = Channel<ByteArray>(Channel.UNLIMITED)
     private val socket = device.createRfcommSocketToServiceRecord(uuid)
 
     override suspend fun open() {
+        delay(waitMs)
         coroutineScope {
             var connected = false
             var timedOut = false

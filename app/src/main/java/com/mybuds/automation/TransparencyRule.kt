@@ -15,9 +15,18 @@ data class RuleSettings(
     val duringCalls: Boolean = false,
     /** Warn when a bud drops to this percentage. Zero is off. */
     val lowBatteryPercent: Int = 0,
+    /** The noise mode to start in when the buds connect. Null leaves it as it is. */
+    val modeOnConnect: Int? = null,
+    /** Equaliser numbers by package, then the one for every other app. Null leaves it as it is. */
+    val appSounds: Map<String, Int> = emptyMap(),
+    val otherAppsSound: Int? = null,
 ) {
     /** Whether anything needs the background service. */
-    val anyOn get() = switchOnPause || duringCalls || lowBatteryPercent > 0
+    val anyOn
+        get() = switchOnPause || duringCalls || lowBatteryPercent > 0 || modeOnConnect != null ||
+            appSounds.isNotEmpty() || otherAppsSound != null
+
+    fun soundFor(app: String) = appSounds[app] ?: otherAppsSound
 }
 
 /**

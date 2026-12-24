@@ -9,13 +9,25 @@ import androidx.compose.ui.test.onRoot
 import com.mybuds.automation.RuleSettings
 import com.mybuds.protocol.Battery
 import com.mybuds.protocol.BatteryLevel
+import com.mybuds.protocol.BassLevel
+import com.mybuds.protocol.Command
+import com.mybuds.protocol.Frame
+import com.mybuds.protocol.LinkedDevice
+import com.mybuds.protocol.SettingsReplies
+import com.mybuds.protocol.SwitchId
+import com.mybuds.ui.AppSoundsScreen
 import com.mybuds.ui.AppsScreen
+import com.mybuds.ui.BudsActions
+import com.mybuds.ui.DualConnectionScreen
+import com.mybuds.ui.FindScreen
 import com.mybuds.ui.HomeActions
 import com.mybuds.ui.HomeScreen
 import com.mybuds.ui.MybudsTheme
 import com.mybuds.ui.PermissionScreen
+import com.mybuds.ui.SoundScreen
 import com.mybuds.ui.TestScreen
 import com.mybuds.ui.TestScreenActions
+import com.mybuds.ui.TouchScreen
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +51,7 @@ abstract class ScreenshotTest {
     )
     protected val ready = ScreenState(
         devices = listOf(buds), selected = buds, log = log, lastSent = 1,
-        heard = mapOf(2 to Heard.TRANSPARENCY),
+        heard = mapOf(4 to Heard.TRANSPARENCY),
         buds = BudsState(
             Connection.Ready("Classic"),
             Battery(BatteryLevel(100, false), BatteryLevel(95, false), BatteryLevel(70, true)),
@@ -63,7 +75,11 @@ class HomeScreenshotTest : ScreenshotTest() {
         AppsScreen(ready.copy(apps = apps, rule = on.copy(ignoredApps = setOf("a"))), true, {}, {}, {}, {})
     }
     @Test fun appsNoAccess() = shoot("apps-no-access") { AppsScreen(ready, false, {}, {}, {}, {}) }
-    @Test @Config(qualifiers = "w411dp-h1300dp-xhdpi") fun homeWholePage() = shoot("home-whole-page") {
+    @Test fun appSounds() = shoot("app-sounds") {
+        val apps = listOf(MediaApp("a", "Podcasts"), MediaApp("b", "Spotify"), MediaApp("c", "YouTube"))
+        AppSoundsScreen(ready.copy(apps = apps, rule = on.copy(appSounds = mapOf("b" to 5))), true, {}, {}, {}, {}, {})
+    }
+    @Test @Config(qualifiers = "w411dp-h1700dp-xhdpi") fun homeWholePage() = shoot("home-whole-page") {
         HomeScreen(ready.copy(rule = on), false, false, HomeActions())
     }
     @Test fun homeOff() = shoot("home-off") { HomeScreen(ready.copy(buds = BudsState()), true, true, HomeActions()) }
@@ -73,6 +89,28 @@ class HomeScreenshotTest : ScreenshotTest() {
     @Test @Config(fontScale = 1.5f) fun homeLargeText() = shoot("home-large-text") {
         HomeScreen(ready.copy(rule = on, buds = BudsState(Connection.Failed(Failure.REFUSED))), false, true, HomeActions())
     }
+}
+
+class SettingsScreenshotTest : ScreenshotTest() {
+    private val settings = BudsSettings(
+        switches = mapOf(SwitchId.GAME_MODE to false, SwitchId.TAP_FOR_PHOTO to true, SwitchId.DUAL_CONNECTION to true, SwitchId.BASS_WAVE to true),
+        preset = 7,
+        customEqs = SettingsReplies.customEqs(Frame(Command.CUSTOM_EQ or Command.REPLY, 0, ("00 01 00 " + FakeBuds.CUSTOM_EQ).hexToBytes())),
+        bass = BassLevel(-10, 10, 4),
+        touch = SettingsReplies.touchControls(Frame(Command.BUTTONS or Command.REPLY, 0, ("00 0A " + FakeBuds.TOUCH).hexToBytes())),
+        holdModes = 7,
+        linkedDevices = listOf(LinkedDevice("OnePlus Nord CE4", true, true), LinkedDevice("Laptop", false, false)),
+    )
+    private val set = ready.buds.copy(settings = settings)
+
+    @Test @Config(qualifiers = "w411dp-h1300dp-xhdpi") fun sound() = shoot("sound") { SoundScreen(set, BudsActions(), {}, {}) }
+    @Test @Config(fontScale = 1.5f) fun soundLargeText() = shoot("sound-large-text") {
+        SoundScreen(set.copy(changeFailed = true, settings = settings.copy(preset = 5)), BudsActions(), {}, {})
+    }
+    @Test fun touch() = shoot("touch") { TouchScreen(set, BudsActions(), {}, {}) }
+    @Test fun dual() = shoot("dual-dark", dark = true) { DualConnectionScreen(set, BudsActions(), {}, {}) }
+    @Test fun find() = shoot("find") { FindScreen(set, BudsActions(), {}) }
+    @Test fun notConnected() = shoot("settings-not-connected") { TouchScreen(BudsState(), BudsActions(), {}, {}) }
 }
 
 class DiagnosticsScreenshotTest : ScreenshotTest() {

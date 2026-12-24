@@ -64,9 +64,41 @@ class BudsSessionTest {
         val buds = FakeBuds("good")
         val session = connect(buds)
         buds.mode = 4
-        buds.incoming.send(Frame(Command.NOTIFICATION, 0, byteArrayOf(3)).encode())
+        buds.announceMode()
         advanceUntilIdle()
         assertEquals(4, session.state.value.reportedMode)
+    }
+
+    @Test fun `announcements are never answered with another request`() = runTest {
+        val buds = FakeBuds("good")
+        connect(buds)
+        assertEquals(1, buds.received.count { it == Command.MODE_GET })
+        buds.announceMode()
+        advanceUntilIdle()
+        assertEquals(1, buds.received.count { it == Command.MODE_GET })
+    }
+
+    @Test fun `names of other paired devices stay out of the log`() = runTest {
+        val buds = FakeBuds("good")
+        connect(buds)
+        val message = Frame(Command.NOTIFICATION, 0, byteArrayOf(6) + "Pixel".toByteArray()).encode()
+        // Split, because the first half alone can't be recognised.
+        buds.incoming.send(message.copyOf(12))
+        buds.incoming.send(message.copyOfRange(12, message.size))
+        advanceUntilIdle()
+        assertTrue(log.any { "not logged" in it })
+        assertTrue(log.none { "50 69" in it || "78 65 6C" in it })
+    }
+
+    @Test fun `checking features only reads`() = runTest {
+        val buds = FakeBuds("good")
+        val session = connect(buds)
+        buds.received.clear()
+        session.checkFeatures()
+        advanceUntilIdle()
+        assertTrue(log.last() == "Feature check finished")
+        // Commands that change something start at 0x0400.
+        assertTrue(buds.received.isNotEmpty() && buds.received.all { it < 0x0400 })
     }
 
     @Test fun `a dropped connection is reported`() = runTest {

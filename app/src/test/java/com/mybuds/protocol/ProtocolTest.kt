@@ -78,6 +78,19 @@ class ProtocolTest {
         assertEquals(8, Replies.mode(Frame(0x810C, 0, hex("000108"))))
     }
 
+    // Captured from real Nord Buds 3.
+
+    @Test fun `mode is read from a reply and an announcement`() {
+        val frames = FrameParser().feed(hex("AA0B00000C81F4040000010102" + "AA0B00000402FF040003010102"))
+        assertEquals(listOf(2, 2), frames.map(Replies::mode))
+    }
+
+    @Test fun `battery is read from a reply and an announcement`() {
+        val frames = FrameParser().feed(hex("AA0F000006810008000003013C023C0301" + "AA0F000004021808000103013C023C0301"))
+        val expected = Battery(BatteryLevel(60, false), BatteryLevel(60, false), BatteryLevel(1, false))
+        assertEquals(listOf(expected, expected), frames.map(Replies::battery))
+    }
+
     @Test fun `other settings, errors and commands are not read as a mode`() {
         assertNull(Replies.mode(Frame(0x810C, 0, hex("0002010A"))))
         assertNull(Replies.mode(Frame(0x810C, 0, hex("01010102"))))

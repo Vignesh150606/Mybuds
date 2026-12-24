@@ -43,11 +43,13 @@ import com.mybuds.Failure
 import com.mybuds.Heard
 import com.mybuds.PairedDevice
 import com.mybuds.ScreenState
+import com.mybuds.protocol.ANC_MODE
 import com.mybuds.protocol.Battery
 import com.mybuds.protocol.BatteryLevel
+import com.mybuds.protocol.OFF_MODE
+import com.mybuds.protocol.TRANSPARENCY_MODE
 
-/** Codes seen on related models. Which one does what differs between them. */
-val MODE_CODES = listOf(0x02, 0x01, 0x04, 0x08)
+val MODES = listOf(TRANSPARENCY_MODE to "Transparency", ANC_MODE to "ANC", OFF_MODE to "Off")
 
 internal val Edge = 16.dp // Matches the top bar title.
 
@@ -57,6 +59,7 @@ class TestScreenActions(
     val disconnect: () -> Unit = {},
     val sendMode: (Int) -> Unit = {},
     val recordHeard: (Int, Heard) -> Unit = { _, _ -> },
+    val checkFeatures: () -> Unit = {},
     val shareLog: () -> Unit = {},
     val openBluetoothSettings: () -> Unit = {},
     val back: () -> Unit = {},
@@ -85,7 +88,10 @@ fun TestScreen(state: ScreenState, actions: TestScreenActions) {
                 devicePicker(state, actions)
             } else {
                 item { Status(state) }
-                if (connection is Connection.Ready) modeTest(state, actions)
+                if (connection is Connection.Ready) {
+                    modeTest(state, actions)
+                    item { FeatureCheck(actions.checkFeatures) }
+                }
                 if (state.log.isNotEmpty()) log(state.log)
             }
         }
@@ -171,16 +177,16 @@ private fun BatteryPart(name: String, level: BatteryLevel?, modifier: Modifier) 
 
 private fun LazyListScope.modeTest(state: ScreenState, actions: TestScreenActions) {
     item {
-        SectionTitle("Find the mode codes")
+        SectionTitle("Test the modes")
         Text(
-            "Wear both buds. Send a code, listen, then pick what you hear.",
+            "Wear both buds. Send a mode, listen, then pick what you hear.",
             Modifier.padding(horizontal = Edge).padding(bottom = 8.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    items(MODE_CODES, key = { "code$it" }) { code ->
-        ModeCodeRow(code, state, actions)
+    items(MODES, key = { (code) -> "code$code" }) { (code, name) ->
+        ModeCodeRow(code, name, state, actions)
         HorizontalDivider(Modifier.padding(horizontal = Edge), color = MaterialTheme.colorScheme.outlineVariant)
     }
     item {
@@ -194,14 +200,27 @@ private fun LazyListScope.modeTest(state: ScreenState, actions: TestScreenAction
     }
 }
 
+@Composable
+private fun FeatureCheck(onCheck: () -> Unit) {
+    SectionTitle("Features")
+    Column(Modifier.padding(horizontal = Edge).padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Asks the buds what they support and adds the answers to the log. This doesn't change any settings.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FilledTonalButton(onCheck) { Text("Check features") }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModeCodeRow(code: Int, state: ScreenState, actions: TestScreenActions) {
+private fun ModeCodeRow(code: Int, name: String, state: ScreenState, actions: TestScreenActions) {
     val heard = state.heard[code]
     Column(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Code ${code(code)}", style = MaterialTheme.typography.titleMedium)
+                Text("$name, code ${code(code)}", style = MaterialTheme.typography.titleMedium)
                 val note = when {
                     state.buds.refusedMode == code -> "The buds didn't accept this code"
                     state.buds.reportedMode == code -> "Active, confirmed by the buds"

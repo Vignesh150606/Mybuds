@@ -5,14 +5,34 @@ starting with switching to transparency when audio or video pauses.
 
 ## Status
 
-All planned features are built and pass their tests, but nothing has been confirmed on real Nord Buds 3 yet.
+Confirmed on real Nord Buds 3: connecting, battery, pause to transparency (on an earlier version), mode on connect after turning
+Bluetooth off and on, and every setting below except taking a photo with a double tap. The rest passes
+its tests but still needs trying by hand.
+
+Automations:
 
 - **Pause to transparency:** switches when media pauses and goes back when it resumes
 - **Choose apps:** ignore pauses from the apps you pick
 - **Calls:** transparency during calls, then back
+- **Mode on connect:** start in ANC, off or transparency whenever the buds connect
+- **Sound for each app:** its own equaliser when an app starts playing
 - **Low battery warning:** at 10, 20 or 30%
 - **Quick settings tile:** turns pause to transparency on and off
-- **Diagnostics:** connection, battery, mode codes, shareable log
+
+Settings kept on the buds, the ones HeyMelody offers for this model:
+
+- **Noise mode:** ANC, off or transparency
+- **Sound:** Balanced, Serenade or Bass, your own equalisers, BassWave and its strength, game mode
+- **Touch controls:** each tap and hold for each bud, the modes that touch and hold goes through, double tap for photos
+- **Dual connection:** on or off, and which devices the buds know
+- **Find my buds:** a loud sound that stops by itself after 30 seconds
+
+**Diagnostics** has the connection, battery, mode test, feature check and a shareable log.
+
+Left out on purpose: firmware updates, because a failed one could ruin the buds. The buds also report settings that
+HeyMelody doesn't show for this model, such as spatial audio and hearing enhancement, so those are left alone.
+
+Mybuds and HeyMelody can't both be connected to the buds' controls at once.
 
 ## How the automation works
 

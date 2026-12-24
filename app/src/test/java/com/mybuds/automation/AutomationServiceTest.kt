@@ -8,6 +8,10 @@ import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.Looper
 import com.mybuds.BudsHub
 import com.mybuds.Connection
@@ -15,6 +19,11 @@ import com.mybuds.Failure
 import com.mybuds.FakeBuds
 import com.mybuds.MainActivity
 import com.mybuds.MybudsApp
+import com.mybuds.protocol.ANC_MODE
+import com.mybuds.protocol.Command
+import com.mybuds.protocol.OFF_MODE
+import com.mybuds.protocol.TRANSPARENCY_MODE
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,7 +38,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowPowerManager
-import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -61,15 +69,15 @@ class AutomationServiceTest {
     }
 
     @Test fun `pause switches the buds to transparency and resume switches them back`() {
-        val fake = FakeBuds("good").apply { mode = 8 }
+        val fake = FakeBuds("good").apply { mode = ANC_MODE }
         withService(fake) {
             media(playing = true)
             media(playing = false)
             pass(seconds = 5)
-            assertEquals(2, fake.mode)
+            assertEquals(TRANSPARENCY_MODE, fake.mode)
             media(playing = true)
             pass(seconds = 5)
-            assertEquals(8, fake.mode)
+            assertEquals(ANC_MODE, fake.mode)
         }
     }
 
@@ -99,8 +107,8 @@ class AutomationServiceTest {
     }
 
     @Test fun `a drop while paused still goes back after reconnecting`() {
-        val first = FakeBuds("first").apply { mode = 8 }
-        val second = FakeBuds("second").apply { mode = 2 }
+        val first = FakeBuds("first").apply { mode = ANC_MODE }
+        val second = FakeBuds("second").apply { mode = TRANSPARENCY_MODE }
         withService(first, second) {
             media(playing = true)
             media(playing = false)
@@ -110,12 +118,12 @@ class AutomationServiceTest {
             media(playing = true)
             pass(seconds = 20)
             assertEquals(Connection.Ready("second"), app.hub.buds.value.connection)
-            assertEquals(8, second.mode)
+            assertEquals(ANC_MODE, second.mode)
         }
     }
 
     @Test fun `remembers the mode when the buds are put away while paused`() {
-        withService(FakeBuds("before").apply { mode = 8 }) { service ->
+        withService(FakeBuds("before").apply { mode = ANC_MODE }) { service ->
             media(playing = true)
             media(playing = false)
             pass(seconds = 5)
@@ -123,29 +131,29 @@ class AutomationServiceTest {
             pass(seconds = 90)
             assertTrue(shadowOf(service).isStoppedBySelf)
         }
-        val after = FakeBuds("after").apply { mode = 2 }
+        val after = FakeBuds("after").apply { mode = TRANSPARENCY_MODE }
         withService(after) {
-            assertEquals(8, after.mode)
+            assertEquals(ANC_MODE, after.mode)
             assertNull(app.hub.modeToRestore)
         }
     }
 
     @Test fun `turning everything off while paused goes back first`() {
-        val fake = FakeBuds("good").apply { mode = 8 }
+        val fake = FakeBuds("good").apply { mode = ANC_MODE }
         withService(fake) { service ->
             media(playing = true)
             media(playing = false)
             pass(seconds = 5)
-            assertEquals(2, fake.mode)
+            assertEquals(TRANSPARENCY_MODE, fake.mode)
             app.hub.updateRule(RuleSettings())
             pass(seconds = 10)
-            assertEquals(8, fake.mode)
+            assertEquals(ANC_MODE, fake.mode)
             assertTrue(shadowOf(service).isStoppedBySelf)
         }
     }
 
     @Test fun `the phone is kept awake only until the switch is done`() {
-        withService(FakeBuds("good").apply { mode = 8 }) {
+        withService(FakeBuds("good").apply { mode = ANC_MODE }) {
             media(playing = true)
             media(playing = false)
             pass(seconds = 1)
@@ -211,11 +219,118 @@ class AutomationServiceTest {
     }
 
     /** Runs the service with one of [buds] per connection attempt. */
-    private fun withService(vararg fakes: FakeBuds, rule: RuleSettings = RuleSettings(switchOnPause = true), test: (AutomationService) -> Unit) {
+    @Test fun `starts in the chosen mode when the buds connect`() {
+        val fake = FakeBuds("good").apply { mode = OFF_MODE }
+        app.hub.modeToRestore = OFF_MODE
+        withService(fake, rule = RuleSettings(modeOnConnect = ANC_MODE), intent = justConnected()) {
+            pass(seconds = 10)
+            assertEquals(ANC_MODE, fake.mode)
+            assertNull(app.hub.modeToRestore)
+        }
+    }
+
+    @Test fun `still starts in the chosen mode when the buds drop the first connection`() {
+        val dropping = FakeBuds("dropping").apply { dropsOn = Command.MODE_SET }
+        val fake = FakeBuds("good").apply { mode = OFF_MODE }
+        withService(dropping, fake, rule = RuleSettings(modeOnConnect = ANC_MODE), intent = justConnected()) {
+            pass(seconds = 20)
+            assertEquals(ANC_MODE, fake.mode)
+
+            // Only once: a later change by hand stays.
+            fake.mode = OFF_MODE
+            pass(seconds = 60)
+            assertEquals(OFF_MODE, fake.mode)
+        }
+    }
+
+    @Test fun `connects once when the phone reports the same connection twice`() {
+        withService(FakeBuds("good"), FakeBuds("spare"), rule = RuleSettings(modeOnConnect = ANC_MODE), intent = justConnected(), starts = 2) {
+            pass(seconds = 20)
+            assertEquals(1, opened.size)
+            assertFalse(opened.single().closed)
+        }
+    }
+
+    @Test fun `a late second report does not bring the start mode back after the link drops`() {
+        val first = FakeBuds("first").apply { mode = OFF_MODE }
+        val second = FakeBuds("second").apply { mode = OFF_MODE }
+        withService(first, second, rule = RuleSettings(modeOnConnect = ANC_MODE), intent = justConnected()) { service ->
+            pass(seconds = 10)
+            assertEquals(ANC_MODE, first.mode)
+            service.onStartCommand(justConnected(), 0, 2)
+            pass(seconds = 10)
+            first.close()
+            pass(seconds = 20)
+            assertEquals(2, opened.size)
+            assertEquals(OFF_MODE, second.mode)
+        }
+    }
+
+    @Test fun `leaves the mode alone when only the app was opened`() {
+        val fake = FakeBuds("good").apply { mode = OFF_MODE }
+        withService(fake, rule = RuleSettings(modeOnConnect = ANC_MODE)) {
+            pass(seconds = 10)
+            assertEquals(OFF_MODE, fake.mode)
+        }
+    }
+
+    @Test fun `each app gets its own equaliser, and a change by hand lasts until another app plays`() {
+        val fake = FakeBuds("good").apply { preset = 3 }
+        val access = shadowOf(app.getSystemService(NotificationManager::class.java))
+        access.setNotificationListenerAccessGranted(MediaApps.component(app), true)
+        val rule = RuleSettings(appSounds = mapOf("music" to 7), otherAppsSound = 5)
+        withService(fake, rule = rule) {
+            media(playing = true)
+            plays("music")
+            assertEquals(7, fake.preset)
+
+            fake.preset = 3
+            plays("music")
+            assertEquals(3, fake.preset)
+
+            plays("game")
+            assertEquals(5, fake.preset)
+        }
+    }
+
+    @Test fun `automation settings are kept`() {
+        val rule = RuleSettings(modeOnConnect = OFF_MODE, appSounds = mapOf("a.b" to 5, "c" to 7), otherAppsSound = 0)
+        app.hub.updateRule(rule)
+        assertEquals(rule, BudsHub(app).rule.value)
+        assertTrue(rule.anyOn)
+        app.hub.updateRule(RuleSettings())
+        assertEquals(RuleSettings(), BudsHub(app).rule.value)
+    }
+
+    private fun justConnected(): Intent {
+        AutomationService.start(app, budsJustConnected = true)
+        return shadowOf(app).nextStartedService
+    }
+
+    /** What the phone reports when an app starts playing. */
+    private fun plays(packageName: String) {
+        val controller = MediaController(app, MediaSession(app, packageName).sessionToken)
+        shadowOf(controller).setPackageName(packageName)
+        shadowOf(controller).setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1f).build())
+        shadowOf(app.getSystemService(MediaSessionManager::class.java)).apply {
+            clearControllers()
+            addController(controller)
+        }
+        pass(seconds = 5)
+    }
+
+    private fun withService(
+        vararg fakes: FakeBuds,
+        rule: RuleSettings = RuleSettings(switchOnPause = true),
+        intent: Intent? = null,
+        starts: Int = 1,
+        test: (AutomationService) -> Unit,
+    ) {
         val queue = ArrayDeque(fakes.toList())
         app.hub.linksFor = { queue.removeFirstOrNull()?.also(opened::add)?.let { fake -> listOf({ fake }) } ?: emptyList() }
         app.hub.updateRule(rule)
-        val service = Robolectric.buildService(AutomationService::class.java).create().startCommand(0, 1)
+        val service = Robolectric.buildService(AutomationService::class.java, intent).create()
+        repeat(starts) { service.startCommand(0, it + 1) }
         pass(seconds = 2)
         test(service.get())
         service.destroy()

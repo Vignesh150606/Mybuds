@@ -19,6 +19,7 @@ import com.mybuds.MainActivity
 import com.mybuds.R
 import com.mybuds.hub
 import com.mybuds.protocol.TRANSPARENCY_MODE
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -40,6 +41,12 @@ class AutomationService : Service() {
     private lateinit var mediaApps: MediaApps
     private val batteryAlert = BatteryAlert(::warnLowBattery)
     private var lastApp: String? = null
+    private var playing = false
+
+    /** The app the sound was last chosen for, so a change made by hand lasts until another app plays. */
+    private var soundSetFor: String? = null
+    private var startingModeDue = false
+    private var settling: Job? = null
     private var retries = 0
     private var started = false
 
@@ -58,11 +65,15 @@ class AutomationService : Service() {
         // Access may have been granted since the last start.
         mediaApps.start()
         if (intent?.getBooleanExtra(BUDS_JUST_CONNECTED, false) == true) {
+            startingModeDue = true
             // The phone is still setting up sound at this point and often refuses a second connection.
-            scope.launch {
+            // It can also report the same connection twice, and two attempts at once break each other.
+            settling?.cancel()
+            settling = scope.launch {
                 awake(SETTLE_MS * 2) {
                     delay(SETTLE_MS)
-                    connect()
+                    // A late second report. The mode is already set, and must not be set again if the link drops later.
+                    if (hub.buds.value.connection is Connection.Ready) startingModeDue = false else connect()
                 }
             }
         } else {
@@ -99,10 +110,13 @@ class AutomationService : Service() {
         mediaApps = MediaApps(this) { app ->
             lastApp = app
             hub.sawApp(app)
+            matchSound()
         }
         playback = PlaybackWatcher(this) { playing ->
             hub.log(if (playing) "Media playing" else "Media stopped")
+            this.playing = playing
             rule.onPlaybackChanged(playing)
+            matchSound()
         }
         scope.launch {
             hub.rule.collect {
@@ -115,6 +129,12 @@ class AutomationService : Service() {
                         stopSelf()
                     }
                 }
+            }
+        }
+        scope.launch {
+            hub.rule.map { it.appSounds to it.otherAppsSound }.distinctUntilChanged().collect {
+                soundSetFor = null
+                matchSound()
             }
         }
         scope.launch {
@@ -143,7 +163,10 @@ class AutomationService : Service() {
         when (connection) {
             is Connection.Ready -> {
                 retries = 0
+                if (startingModeDue) awake(SWITCH_AWAKE_MS, ::setStartingMode)
                 rule.onConnected()
+                soundSetFor = null
+                matchSound()
                 // In case this model doesn't announce battery changes itself.
                 while (true) {
                     delay(BATTERY_POLL_MS)
@@ -171,6 +194,29 @@ class AutomationService : Service() {
             }
             Connection.Idle -> rule.onDisconnected()
         }
+    }
+
+    private suspend fun setStartingMode() {
+        val mode = hub.rule.value.modeOnConnect
+        if (mode == null) {
+            startingModeDue = false
+            return
+        }
+        hub.log("Automation: starting in mode %02X".format(mode))
+        // This replaces whatever mode was still to be restored from last time.
+        rule.forget()
+        val changed = hub.setMode(mode)
+        // Right after connecting the buds may drop the link again. Then this is still to be done on the next one.
+        if (changed || hub.buds.value.connection is Connection.Ready) startingModeDue = false
+    }
+
+    private fun matchSound() {
+        val app = lastApp ?: return
+        if (!playing || app == soundSetFor || hub.buds.value.connection !is Connection.Ready) return
+        soundSetFor = app
+        val sound = hub.rule.value.soundFor(app) ?: return
+        hub.log("Automation: equaliser %02X for this app".format(sound))
+        hub.session.useSound(sound)
     }
 
     /**
