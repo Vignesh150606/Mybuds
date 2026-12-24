@@ -17,8 +17,8 @@ They open the app mainly to set up automations, then leave it to run.
 Make the buds react to what the phone is doing. First rule: when audio or video pauses, switch to transparency.
 
 ## Capabilities and Constraints
-- Phase 1: connect to the buds and find which codes switch their modes on this model.
-- Phase 2: pause and resume automation. Phase 3: quick tile, per-app rules, call mode, low battery alert.
+- Built: diagnostics (connection, mode codes, log) and the pause and resume automation.
+- Planned: quick tile, per-app rules, call mode, low battery alert.
 - Android has no public way to change earbud modes. The app uses the buds' own unofficial protocol.
 - Undecided: the mode codes for the Nord Buds 3. Published sources for other models disagree on ANC and off.
 

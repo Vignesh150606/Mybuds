@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
@@ -50,6 +52,7 @@ class BudsSession(private val scope: CoroutineScope, private val log: (String) -
     private var link: BudsLink? = null
     private var connecting: Job? = null
     private var reading: Job? = null
+    private val modeChanges = Mutex()
 
     fun connect(links: List<() -> BudsLink>) {
         disconnect()
@@ -94,7 +97,20 @@ class BudsSession(private val scope: CoroutineScope, private val log: (String) -
         _state.value = BudsState()
     }
 
-    fun setMode(code: Int) = whenReady {
+    fun setMode(code: Int) = whenReady { modeChanges.withLock { changeMode(code) } }
+
+    /** Asks the buds for their mode, after any change already under way. Null if they don't say. */
+    suspend fun readMode(): Int? {
+        if (_state.value.connection !is Connection.Ready) return null
+        return try {
+            modeChanges.withLock { ask(requests.readMode())?.let(Replies::mode) }
+        } catch (e: IOException) {
+            log("Send failed: ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun changeMode(code: Int) {
         _state.update { it.copy(refusedMode = null) }
         val accepted = ask(requests.setMode(code))?.let(Replies::modeAccepted)
         if (accepted != true) {

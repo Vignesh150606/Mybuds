@@ -58,6 +58,9 @@ data class BatteryLevel(val percent: Int, val charging: Boolean)
 
 data class Battery(val left: BatteryLevel?, val right: BatteryLevel?, val case: BatteryLevel?)
 
+/** The one mode code that every published source agrees on. */
+const val TRANSPARENCY_MODE = 0x02
+
 object Replies {
     /** Payload: status, count, then (part, level) pairs. The level's top bit means charging. */
     fun battery(frame: Frame): Battery? {

@@ -1,0 +1,128 @@
+package com.mybuds.automation
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PauseRuleTest {
+    private var mode: Int? = ANC
+    private val sent = ArrayList<Int>()
+
+    @Test fun `pause switches to transparency after the delay, resume restores`() = runTest {
+        val rule = playingRule()
+        rule.onPlaybackChanged(false)
+        advanceTimeBy(1_999)
+        assertEquals(emptyList<Int>(), sent)
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPARENCY), sent)
+        rule.onPlaybackChanged(true)
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPARENCY, ANC), sent)
+    }
+
+    @Test fun `a short gap between tracks does nothing`() = runTest {
+        val rule = playingRule()
+        rule.onPlaybackChanged(false)
+        advanceTimeBy(1_000)
+        rule.onPlaybackChanged(true)
+        advanceUntilIdle()
+        assertEquals(emptyList<Int>(), sent)
+    }
+
+    @Test fun `a mode picked by hand while paused is kept`() = runTest {
+        val rule = playingRule()
+        rule.onPlaybackChanged(false)
+        advanceUntilIdle()
+        mode = OFF
+        rule.onPlaybackChanged(true)
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPARENCY), sent)
+    }
+
+    @Test fun `a quick resume and pause doesn't lose the mode to go back to`() = runTest {
+        val rule = playingRule()
+        rule.onPlaybackChanged(false)
+        advanceUntilIdle()
+        rule.onPlaybackChanged(true)
+        rule.onPlaybackChanged(false)
+        advanceUntilIdle()
+        rule.onPlaybackChanged(true)
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPARENCY, ANC), sent)
+    }
+
+    @Test fun `already in transparency means nothing to do or undo`() = runTest {
+        mode = TRANSPARENCY
+        val rule = playingRule()
+        rule.onPlaybackChanged(false)
+        advanceUntilIdle()
+        rule.onPlaybackChanged(true)
+        advanceUntilIdle()
+        assertEquals(emptyList<Int>(), sent)
+    }
+
+    @Test fun `with the mode unknown it still switches, but can't go back`() = runTest {
+        mode = null
+        val rule = playingRule()
+        rule.onPlaybackChanged(false)
+        advanceUntilIdle()
+        rule.onPlaybackChanged(true)
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPARENCY), sent)
+    }
+
+    @Test fun `each half can be turned off`() = runTest {
+        val rule = playingRule()
+        rule.settings = RuleSettings(switchOnPause = true, restoreOnResume = false)
+        rule.onPlaybackChanged(false)
+        advanceUntilIdle()
+        rule.onPlaybackChanged(true)
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPARENCY), sent)
+
+        mode = ANC
+        rule.settings = RuleSettings(switchOnPause = false)
+        rule.onPlaybackChanged(false)
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPARENCY), sent)
+    }
+
+    @Test fun `disconnecting cancels a pending switch`() = runTest {
+        val rule = playingRule()
+        rule.onPlaybackChanged(false)
+        rule.onDisconnected()
+        advanceUntilIdle()
+        assertEquals(emptyList<Int>(), sent)
+    }
+
+    @Test fun `resuming while disconnected restores on reconnect`() = runTest {
+        val rule = playingRule()
+        rule.onPlaybackChanged(false)
+        advanceUntilIdle()
+        rule.onDisconnected()
+        rule.onPlaybackChanged(true)
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPARENCY), sent)
+        rule.onConnected()
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPARENCY, ANC), sent)
+    }
+
+    private fun TestScope.playingRule() =
+        PauseRule(this, TRANSPARENCY, { mode }, { sent += it; mode = it }).also {
+            it.settings = RuleSettings(switchOnPause = true)
+            it.onConnected()
+            it.onPlaybackChanged(true)
+        }
+
+    private companion object {
+        const val OFF = 1
+        const val TRANSPARENCY = 2
+        const val ANC = 8
+    }
+}

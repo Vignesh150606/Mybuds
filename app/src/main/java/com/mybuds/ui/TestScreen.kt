@@ -49,7 +49,7 @@ import com.mybuds.protocol.BatteryLevel
 /** Codes seen on related models. Which one does what differs between them. */
 val MODE_CODES = listOf(0x02, 0x01, 0x04, 0x08)
 
-private val Edge = 16.dp // Matches the top bar title.
+internal val Edge = 16.dp // Matches the top bar title.
 
 class TestScreenActions(
     val select: (PairedDevice?) -> Unit = {},
@@ -59,6 +59,7 @@ class TestScreenActions(
     val recordHeard: (Int, Heard) -> Unit = { _, _ -> },
     val shareLog: () -> Unit = {},
     val openBluetoothSettings: () -> Unit = {},
+    val back: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,7 +69,8 @@ fun TestScreen(state: ScreenState, actions: TestScreenActions) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(state.selected?.name ?: "Mybuds") },
+                title = { Text("Diagnostics") },
+                navigationIcon = { BackButton(actions.back) },
                 actions = {
                     if (state.selected != null && connection !is Connection.Trying && state.devices.size > 1) {
                         TextButton(onClick = { actions.select(null) }) { Text("Change") }
@@ -90,7 +92,7 @@ fun TestScreen(state: ScreenState, actions: TestScreenActions) {
     }
 }
 
-private fun LazyListScope.devicePicker(state: ScreenState, actions: TestScreenActions) {
+internal fun LazyListScope.devicePicker(state: ScreenState, actions: TestScreenActions) {
     if (state.devices.isEmpty()) {
         item {
             Column(Modifier.padding(horizontal = Edge, vertical = 8.dp), Arrangement.spacedBy(16.dp)) {
@@ -148,7 +150,7 @@ private fun Status(state: ScreenState) {
 }
 
 @Composable
-private fun BatteryRow(battery: Battery) {
+internal fun BatteryRow(battery: Battery) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         BatteryPart("Left", battery.left, Modifier.weight(1f))
         BatteryPart("Right", battery.right, Modifier.weight(1f))
@@ -267,7 +269,7 @@ private fun BottomActions(state: ScreenState, actions: TestScreenActions) {
 }
 
 @Composable
-private fun SectionTitle(text: String, top: Int = 28) {
+internal fun SectionTitle(text: String, top: Int = 28) {
     Text(
         text,
         Modifier.padding(start = Edge, end = Edge, top = top.dp, bottom = 8.dp).semantics { heading() },

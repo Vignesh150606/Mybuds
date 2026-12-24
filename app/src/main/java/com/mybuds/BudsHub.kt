@@ -1,17 +1,20 @@
 package com.mybuds
 
 import android.annotation.SuppressLint
-import android.app.Application
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.SharedPreferences
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
+import com.mybuds.automation.RuleSettings
 import com.mybuds.link.BudsLink
 import com.mybuds.link.BudsUuids
 import com.mybuds.link.GattLink
 import com.mybuds.link.RfcommLink
 import com.mybuds.protocol.Battery
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,19 +38,44 @@ data class ScreenState(
     val lastSent: Int? = null,
     val heard: Map<Int, Heard> = emptyMap(),
     val log: List<String> = emptyList(),
+    val rule: RuleSettings = RuleSettings(),
 ) {
     val battery: Battery? get() = buds.battery
 }
 
-@SuppressLint("MissingPermission") // The screen asks for permission before calling in.
-class BudsViewModel(private val app: Application) : AndroidViewModel(app) {
+/** Shared by the screens and the background service, so both see one connection. Main thread only. */
+@SuppressLint("MissingPermission") // Callers check for permission first.
+class BudsHub(private val app: Context) {
+    private val scope = MainScope()
+    private val prefs = app.getSharedPreferences("mybuds", Context.MODE_PRIVATE)
     private val local = MutableStateFlow(ScreenState())
-    private val session = BudsSession(viewModelScope, ::log)
+    private val _rule = MutableStateFlow(loadRule())
+    private val session = BudsSession(scope, ::log)
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
     private var paired: List<BluetoothDevice> = emptyList()
 
-    val state: StateFlow<ScreenState> = combine(local, session.state) { screen, buds -> screen.copy(buds = buds) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, ScreenState())
+    // Updated at once. [state] joins these for the screens and can lag by a moment.
+    val buds: StateFlow<BudsState> = session.state
+    val rule: StateFlow<RuleSettings> = _rule
+
+    val state: StateFlow<ScreenState> =
+        combine(local, buds, rule) { screen, buds, rule -> screen.copy(buds = buds, rule = rule) }
+        .stateIn(scope, SharingStarted.Eagerly, ScreenState(rule = rule.value))
+
+    /** Whether the phone is using Bluetooth headphones right now. */
+    val headphonesInUse: Boolean
+        get() = app.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
+
+    /** Replaced in tests, which have no Bluetooth. */
+    internal var linksFor: (BluetoothDevice) -> List<() -> BudsLink> = ::bluetoothLinks
+
+    /** When the automation last stopped trying, in time since boot. */
+    var gaveUpAt: Long? = null
+
+    val hasDevice: Boolean get() = local.value.selected != null
+
+    val savedAddress: String? get() = prefs.getString(KEY_DEVICE, null)
 
     fun refreshDevices() {
         val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
@@ -56,25 +84,32 @@ class BudsViewModel(private val app: Application) : AndroidViewModel(app) {
         val devices = paired.map { PairedDevice(it.address, it.alias ?: it.name ?: "Unnamed device") }
             .sortedWith(compareByDescending<PairedDevice> { it.looksLikeBuds() }.thenBy { it.name })
         local.update { old ->
-            val kept = devices.find { it.address == old.selected?.address }
+            val kept = devices.find { it.address == (old.selected?.address ?: savedAddress) }
             old.copy(
                 bluetoothOn = on,
                 devices = devices,
                 selected = kept ?: devices.singleOrNull { it.looksLikeBuds() },
             )
         }
+        // Not cleared when Bluetooth is off, or the choice would be lost.
+        local.value.selected?.let { prefs.edit { putString(KEY_DEVICE, it.address) } }
     }
 
     fun select(device: PairedDevice?) {
         session.disconnect()
+        prefs.edit { putString(KEY_DEVICE, device?.address) }
         local.update { it.copy(selected = device, lastSent = null, heard = emptyMap()) }
     }
 
     fun connect() {
         val device = paired.find { it.address == local.value.selected?.address } ?: return
-        val offered = device.uuids.orEmpty().map { it.uuid }
         log("Mybuds ${BuildConfig.VERSION_NAME}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
         log("Buds model: ${device.name}")
+        session.connect(linksFor(device))
+    }
+
+    private fun bluetoothLinks(device: BluetoothDevice): List<() -> BudsLink> {
+        val offered = device.uuids.orEmpty().map { it.uuid }
         log("Services offered: ${offered.joinToString().ifEmpty { "none listed" }}")
 
         // Services the buds list come first; the rest are still worth a try.
@@ -83,10 +118,9 @@ class BudsViewModel(private val app: Application) : AndroidViewModel(app) {
             BudsUuids.SERIAL to "Classic, serial port",
             BudsUuids.VENDOR_SERIAL to "Classic, vendor port",
         ).sortedByDescending { it.first in offered }
-        val links = serial.map { (uuid, label) ->
-            { RfcommLink(device, uuid, label, viewModelScope) as BudsLink }
+        return serial.map { (uuid, label) ->
+            { RfcommLink(device, uuid, label, scope) as BudsLink }
         } + { GattLink(app, device, ::log) }
-        session.connect(links)
     }
 
     fun disconnect() = session.disconnect()
@@ -101,9 +135,32 @@ class BudsViewModel(private val app: Application) : AndroidViewModel(app) {
         log("HEARD code %02X = %s".format(code, heard.label))
     }
 
-    override fun onCleared() = session.disconnect()
+    /** Changes the mode without marking it as a test, unlike [sendMode]. */
+    fun setMode(code: Int) = session.setMode(code)
 
-    private fun log(line: String) {
+    suspend fun readMode(): Int? = session.readMode()
+
+    fun updateRule(rule: RuleSettings) {
+        prefs.edit {
+            putBoolean(KEY_PAUSE, rule.switchOnPause)
+            putBoolean(KEY_RESUME, rule.restoreOnResume)
+            putLong(KEY_DELAY, rule.pauseDelayMs)
+        }
+        _rule.value = rule
+    }
+
+    private fun loadRule(): RuleSettings {
+        val defaults = RuleSettings()
+        return RuleSettings(
+            prefs.getBoolean(KEY_PAUSE, defaults.switchOnPause),
+            prefs.getBoolean(KEY_RESUME, defaults.restoreOnResume),
+            prefs.getLong(KEY_DELAY, defaults.pauseDelayMs),
+        )
+    }
+
+    private fun SharedPreferences.edit(change: SharedPreferences.Editor.() -> Unit) = edit().apply(change).apply()
+
+    fun log(line: String) {
         val stamped = "${LocalTime.now().format(clock)}  $line"
         local.update { it.copy(log = (it.log + stamped).takeLast(MAX_LOG)) }
     }
@@ -112,5 +169,9 @@ class BudsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val MAX_LOG = 1_000
+        const val KEY_DEVICE = "device"
+        const val KEY_PAUSE = "switch_on_pause"
+        const val KEY_RESUME = "restore_on_resume"
+        const val KEY_DELAY = "pause_delay_ms"
     }
 }
