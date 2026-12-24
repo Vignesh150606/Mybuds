@@ -25,6 +25,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mybuds.BudsState
 import com.mybuds.Connection
 import com.mybuds.Failure
@@ -141,7 +143,9 @@ private fun StageTitle(state: ScreenState, actions: HomeActions) {
             Text(
                 state.selected?.name ?: "Mybuds",
                 Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                // Buds are often named after their owner, and a line with only a 3 on it looks broken.
+                autoSize = TextAutoSize.StepBased(15.sp, 24.sp),
             )
             if (state.selected != null && state.devices.size > 1) {
                 TextButton(onClick = { actions.select(null) }) { Text("Change") }
@@ -187,7 +191,8 @@ private fun PairStage(state: ScreenState, mode: Int?, openTouch: (Side) -> Unit)
                 Box(Modifier.height(190.dp), Alignment.BottomCenter) {
                     Case(LocalFinish.current, battery?.case?.charging == true, Modifier.width(76.dp).padding(bottom = 6.dp))
                 }
-                if (known) Level("Case", battery.case, Modifier.semantics(mergeDescendants = true) {})
+                // The buds give 0 when they are out of the case and can't ask it.
+                if (known) Level("Case", battery.case?.takeIf { it.percent > 0 }, Modifier.semantics(mergeDescendants = true) {})
             }
             BudColumn(Side.RIGHT, ready, battery?.right, known, state.selected != null, openTouch)
         }

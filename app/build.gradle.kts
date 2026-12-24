@@ -12,8 +12,8 @@ android {
         applicationId = "com.mybuds"
         minSdk = 33
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.8"
+        versionCode = 9
+        versionName = "0.8.1"
     }
     buildFeatures {
         compose = true

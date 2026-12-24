@@ -7,7 +7,7 @@ starting with switching to transparency when audio or video pauses.
 
 Confirmed on real Nord Buds 3: connecting, battery, pause to transparency (on an earlier version), mode on connect after turning
 Bluetooth off and on, and every setting below except taking a photo with a double tap. The rest passes
-its tests but still needs trying by hand. The redesigned screens in 0.8 have been tested with pretend buds only.
+its tests but still needs trying by hand. The redesigned tabs in 0.8 have been checked on the phone with real buds.
 
 Automations:
 

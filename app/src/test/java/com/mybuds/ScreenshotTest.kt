@@ -106,6 +106,10 @@ class HomeScreenshotTest : ScreenshotTest() {
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun homeOneBudUnknown() = shoot("home-unknown-battery") {
         Home(ready.copy(buds = ready.buds.copy(battery = Battery(BatteryLevel(8, false), null, null))))
     }
+    @Test fun homeLongName() = shoot("home-long-name", dark = true) {
+        val named = PairedDevice("1", "Somebody's OnePlus Nord Buds 3")
+        Home(ready.copy(selected = named, buds = ready.buds.copy(battery = Battery(BatteryLevel(100, false), BatteryLevel(100, false), BatteryLevel(0, false)))))
+    }
     @Test fun homePicker() = shoot("home-picker") {
         Home(ScreenState(devices = listOf(buds, PairedDevice("2", "Car audio"))))
     }
