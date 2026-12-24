@@ -1,12 +1,15 @@
 package com.mybuds.automation
 
 import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Looper
+import com.mybuds.BudsHub
 import com.mybuds.Connection
 import com.mybuds.Failure
 import com.mybuds.FakeBuds
@@ -25,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowPowerManager
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
@@ -33,6 +37,8 @@ class AutomationServiceTest {
     private val app = RuntimeEnvironment.getApplication() as MybudsApp
     private val adapter = app.getSystemService(BluetoothManager::class.java).adapter
     private val buds: BluetoothDevice = adapter.getRemoteDevice("00:11:22:33:44:55")
+
+    private val opened = ArrayList<FakeBuds>()
 
     @Before fun setUp() {
         shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
@@ -108,6 +114,76 @@ class AutomationServiceTest {
         }
     }
 
+    @Test fun `remembers the mode when the buds are put away while paused`() {
+        withService(FakeBuds("before").apply { mode = 8 }) { service ->
+            media(playing = true)
+            media(playing = false)
+            pass(seconds = 5)
+            opened.last().incoming.close()
+            pass(seconds = 90)
+            assertTrue(shadowOf(service).isStoppedBySelf)
+        }
+        val after = FakeBuds("after").apply { mode = 2 }
+        withService(after) {
+            assertEquals(8, after.mode)
+            assertNull(app.hub.modeToRestore)
+        }
+    }
+
+    @Test fun `turning everything off while paused goes back first`() {
+        val fake = FakeBuds("good").apply { mode = 8 }
+        withService(fake) { service ->
+            media(playing = true)
+            media(playing = false)
+            pass(seconds = 5)
+            assertEquals(2, fake.mode)
+            app.hub.updateRule(RuleSettings())
+            pass(seconds = 10)
+            assertEquals(8, fake.mode)
+            assertTrue(shadowOf(service).isStoppedBySelf)
+        }
+    }
+
+    @Test fun `the phone is kept awake only until the switch is done`() {
+        withService(FakeBuds("good").apply { mode = 8 }) {
+            media(playing = true)
+            media(playing = false)
+            pass(seconds = 1)
+            assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
+            pass(seconds = 9)
+            assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
+        }
+    }
+
+    @Test fun `warns about a low bud`() {
+        app.hub.updateRule(RuleSettings(lowBatteryPercent = 20))
+        withService(FakeBuds("good").apply { leftPercent = 15 }, rule = app.hub.rule.value) {
+            val shown = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
+            assertTrue(shown.any { it.extras.getString(Notification.EXTRA_TITLE) == "Buds battery at 15%" })
+        }
+    }
+
+    @Test fun `keeps running for calls alone`() {
+        withService(FakeBuds("good"), rule = RuleSettings(duringCalls = true)) { service ->
+            assertFalse(shadowOf(service).isStoppedBySelf)
+        }
+    }
+
+    @Test fun `the tile turns the pause rule on and off`() {
+        val tile = Robolectric.buildService(PauseTile::class.java).create().get()
+        tile.onClick()
+        assertTrue(app.hub.rule.value.switchOnPause)
+        assertEquals(AutomationService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
+        tile.onClick()
+        assertFalse(app.hub.rule.value.switchOnPause)
+    }
+
+    @Test fun `choices survive a restart`() {
+        val rule = RuleSettings(true, false, 5_000, setOf("a.b"), true, 30)
+        app.hub.updateRule(rule)
+        assertEquals(rule, BudsHub(app).rule.value)
+    }
+
     @Test fun `stops if no buds are chosen`() {
         shadowOf(adapter).setBondedDevices(emptySet())
         app.hub.select(null)
@@ -135,10 +211,10 @@ class AutomationServiceTest {
     }
 
     /** Runs the service with one of [buds] per connection attempt. */
-    private fun withService(vararg fakes: FakeBuds, test: (AutomationService) -> Unit) {
+    private fun withService(vararg fakes: FakeBuds, rule: RuleSettings = RuleSettings(switchOnPause = true), test: (AutomationService) -> Unit) {
         val queue = ArrayDeque(fakes.toList())
-        app.hub.linksFor = { queue.removeFirstOrNull()?.let { fake -> listOf({ fake }) } ?: emptyList() }
-        app.hub.updateRule(RuleSettings(switchOnPause = true))
+        app.hub.linksFor = { queue.removeFirstOrNull()?.also(opened::add)?.let { fake -> listOf({ fake }) } ?: emptyList() }
+        app.hub.updateRule(rule)
         val service = Robolectric.buildService(AutomationService::class.java).create().startCommand(0, 1)
         pass(seconds = 2)
         test(service.get())

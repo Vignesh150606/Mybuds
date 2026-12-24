@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Mybuds</string>
+    <string name="tile_label">Pause to transparency</string>
 </resources>

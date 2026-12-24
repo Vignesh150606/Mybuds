@@ -45,19 +45,22 @@ import com.mybuds.automation.RuleSettings
 import com.mybuds.protocol.TRANSPARENCY_MODE
 
 private val DELAYS = listOf(1_000L, 2_000L, 5_000L, 10_000L)
+private val BATTERY_LEVELS = listOf(0, 10, 20, 30)
 
 class HomeActions(
     val select: (PairedDevice?) -> Unit = {},
     val updateRule: (RuleSettings) -> Unit = {},
     val retry: () -> Unit = {},
+    val openApps: () -> Unit = {},
     val openDiagnostics: () -> Unit = {},
     val openBluetoothSettings: () -> Unit = {},
     val openBatterySettings: () -> Unit = {},
+    val openNotificationSettings: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(state: ScreenState, unrestricted: Boolean, actions: HomeActions) {
+fun HomeScreen(state: ScreenState, unrestricted: Boolean, notificationsOn: Boolean, actions: HomeActions) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -77,20 +80,21 @@ fun HomeScreen(state: ScreenState, unrestricted: Boolean, actions: HomeActions) 
             }
             item { BudsStatus(state, actions.retry) }
             item { SectionTitle("When media pauses") }
-            item { PauseSettings(state.rule, actions.updateRule) }
-            if (state.rule.switchOnPause && !unrestricted) item { BatteryAdvice(actions.openBatterySettings) }
+            item { PauseSettings(state.rule, actions.updateRule, actions.openApps) }
+            item { SectionTitle("During calls") }
+            item {
+                SwitchRow(
+                    "Switch to transparency",
+                    "Lets you hear yourself, then goes back when the call ends",
+                    state.rule.duringCalls,
+                ) { actions.updateRule(state.rule.copy(duringCalls = it)) }
+            }
+            item { SectionTitle("Low battery") }
+            item { LowBatterySettings(state.rule, actions.updateRule, notificationsOn, actions.openNotificationSettings) }
+            if (state.rule.anyOn && !unrestricted) item { BatteryAdvice(actions.openBatterySettings) }
             item {
                 HorizontalDivider(Modifier.padding(horizontal = Edge, vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button, onClick = actions.openDiagnostics)
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = Edge, vertical = 12.dp),
-                ) {
-                    Text("Diagnostics", style = MaterialTheme.typography.bodyLarge)
-                    Supporting("Test mode codes and share the connection log")
-                }
+                LinkRow("Diagnostics", "Test mode codes and share the connection log", actions.openDiagnostics)
             }
         }
     }
@@ -101,7 +105,7 @@ private fun BudsStatus(state: ScreenState, retry: () -> Unit) {
     val connection = state.buds.connection
     val failed = connection is Connection.Failed && connection.why != Failure.REFUSED
     val text = when (connection) {
-        Connection.Idle -> if (state.rule.switchOnPause) "Waiting for your buds to connect" else "Not connected"
+        Connection.Idle -> if (state.rule.anyOn) "Waiting for your buds to connect" else "Not connected"
         is Connection.Trying -> "Connecting"
         is Connection.Ready ->
             if (state.buds.reportedMode == TRANSPARENCY_MODE) "Connected, in transparency" else "Connected"
@@ -109,7 +113,7 @@ private fun BudsStatus(state: ScreenState, retry: () -> Unit) {
             Failure.REFUSED -> "Couldn't reach the buds. Take them out of the case, and close HeyMelody if it's open."
             Failure.SILENT -> "The buds didn't answer. Open Diagnostics and share the log."
             Failure.DROPPED ->
-                if (state.rule.switchOnPause) "The connection dropped. Trying again shortly." else "The connection dropped."
+                if (state.rule.anyOn) "The connection dropped. Trying again shortly." else "The connection dropped."
         }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
@@ -129,7 +133,7 @@ private fun BudsStatus(state: ScreenState, retry: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PauseSettings(rule: RuleSettings, update: (RuleSettings) -> Unit) {
+private fun PauseSettings(rule: RuleSettings, update: (RuleSettings) -> Unit, openApps: () -> Unit) {
     Column {
         SwitchRow(
             "Switch to transparency",
@@ -159,13 +163,71 @@ private fun PauseSettings(rule: RuleSettings, update: (RuleSettings) -> Unit) {
                         }
                     }
                 }
+                val ignored = rule.ignoredApps.size
+                LinkRow(
+                    "Choose apps",
+                    when (ignored) {
+                        0 -> "Every app counts"
+                        1 -> "1 app ignored"
+                        else -> "$ignored apps ignored"
+                    },
+                    openApps,
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SwitchRow(title: String, supporting: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun LowBatterySettings(
+    rule: RuleSettings,
+    update: (RuleSettings) -> Unit,
+    notificationsOn: Boolean,
+    openNotificationSettings: () -> Unit,
+) {
+    Column(Modifier.padding(horizontal = Edge)) {
+        Text("Notify me when a bud drops to", style = MaterialTheme.typography.bodyLarge)
+        FlowRow(
+            Modifier.padding(top = 4.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BATTERY_LEVELS.forEach { percent ->
+                FilterChip(
+                    selected = rule.lowBatteryPercent == percent,
+                    onClick = { update(rule.copy(lowBatteryPercent = percent)) },
+                    label = { Text(if (percent == 0) "Off" else "$percent%") },
+                )
+            }
+        }
+        if (rule.lowBatteryPercent > 0 && !notificationsOn) {
+            Text(
+                "Notifications are off for Mybuds, so this can't warn you.",
+                Modifier.padding(top = 8.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            FilledTonalButton(openNotificationSettings) { Text("Open notification settings") }
+        }
+    }
+}
+
+@Composable
+private fun LinkRow(title: String, supporting: String, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = Edge, vertical = 12.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Supporting(supporting)
+    }
+}
+
+@Composable
+internal fun SwitchRow(title: String, supporting: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -176,7 +238,7 @@ private fun SwitchRow(title: String, supporting: String, checked: Boolean, onCha
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Supporting(supporting)
+            if (supporting != null) Supporting(supporting)
         }
         Switch(checked, onCheckedChange = null)
     }
@@ -192,7 +254,7 @@ private fun BatteryAdvice(open: () -> Unit) {
 }
 
 @Composable
-private fun Supporting(text: String) {
+internal fun Supporting(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

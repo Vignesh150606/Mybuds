@@ -5,17 +5,23 @@ starting with switching to transparency when audio or video pauses.
 
 ## Status
 
-Phases 1 and 2 are built and pass their tests, but nothing has been confirmed on real Nord Buds 3 yet.
+All planned features are built and pass their tests, but nothing has been confirmed on real Nord Buds 3 yet.
 
-1. **Diagnostics (built):** connection, battery, mode codes, shareable log
-2. **Pause automation (built):** pause to transparency, resume to the previous mode
-3. **Extras (planned):** quick settings tile, per-app rules, call mode, low battery alert
+- **Pause to transparency:** switches when media pauses and goes back when it resumes
+- **Choose apps:** ignore pauses from the apps you pick
+- **Calls:** transparency during calls, then back
+- **Low battery warning:** at 10, 20 or 30%
+- **Quick settings tile:** turns pause to transparency on and off
+- **Diagnostics:** connection, battery, mode codes, shareable log
 
 ## How the automation works
 
-- Android tells the app when any media player starts or stops. This needs no permission and doesn't show what is playing.
-- After the chosen wait, the buds switch to transparency. On resume they return to the mode they last reported.
-- A mode you pick yourself while paused is left alone.
+- Android tells the app when any media player starts or stops, and when a call is active. Neither needs a permission.
+- Notification access is optional and used only for Choose apps, because Android won't name the playing app without it.
+  The app doesn't read notifications.
+- Pauses and calls are separate reasons to be in transparency. The buds go back only when none is left.
+- A mode you pick yourself is left alone.
+- The mode to go back to is saved, so putting the buds away while paused doesn't lose it.
 - A background service holds the connection. It starts when the buds connect and stops when they go away.
 
 ## Build

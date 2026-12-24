@@ -13,7 +13,7 @@ class BudsConnectedReceiver : BroadcastReceiver() {
         val hub = context.hub
         if (!AutomationService.hasPermission(context) || AutomationService.gaveUpRecently(hub)) return
         val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
-        if (device.address != hub.savedAddress || !hub.rule.value.switchOnPause) return
+        if (device.address != hub.savedAddress || !hub.rule.value.anyOn) return
         try {
             AutomationService.start(context, budsJustConnected = true)
         } catch (e: IllegalStateException) {

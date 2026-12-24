@@ -1,6 +1,7 @@
 package com.mybuds
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mybuds.automation.AutomationService
+import com.mybuds.automation.MediaApps
+import com.mybuds.ui.AppsScreen
 import com.mybuds.ui.HomeActions
 import com.mybuds.ui.HomeScreen
 import com.mybuds.ui.MybudsTheme
@@ -40,9 +43,13 @@ class MainActivity : ComponentActivity() {
                 var allowed by remember { mutableStateOf(hasPermissions()) }
                 var refused by rememberSaveable { mutableStateOf(false) }
                 var unrestricted by remember { mutableStateOf(isUnrestricted()) }
-                var diagnostics by rememberSaveable { mutableStateOf(false) }
-                // The automation works either way; this only decides if its notification shows.
-                val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                var page by rememberSaveable { mutableStateOf(Page.HOME) }
+                var mediaAccess by remember { mutableStateOf(MediaApps.hasAccess(this@MainActivity)) }
+                var notificationsOn by remember { mutableStateOf(notificationsOn()) }
+                // The mode switching works either way, but low battery warnings need this.
+                val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                    notificationsOn = notificationsOn()
+                }
                 val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                     allowed = hasPermissions()
                     refused = !allowed
@@ -54,37 +61,66 @@ class MainActivity : ComponentActivity() {
                     if (allowed) {
                         model.refreshDevices()
                         // Covers buds that were already connected before the rule could see them.
-                        if (model.rule.value.switchOnPause && model.hasDevice && model.headphonesInUse) {
+                        if (model.rule.value.anyOn && model.hasDevice && model.headphonesInUse) {
                             AutomationService.start(this@MainActivity)
                         }
                     }
                     unrestricted = isUnrestricted()
+                    mediaAccess = MediaApps.hasAccess(this@MainActivity)
+                    notificationsOn = notificationsOn()
                     onPauseOrDispose { }
                 }
 
                 val state by model.state.collectAsStateWithLifecycle()
-                BackHandler(enabled = allowed && diagnostics) { diagnostics = false }
-                if (allowed && !diagnostics) {
+                BackHandler(enabled = allowed && page != Page.HOME) { page = Page.HOME }
+                if (allowed && page == Page.HOME) {
                     HomeScreen(
                         state,
                         unrestricted,
+                        notificationsOn,
                         HomeActions(
                             select = model::select,
                             updateRule = { rule ->
-                                val turnedOn = rule.switchOnPause && !state.rule.switchOnPause
+                                val turnedOn = rule.anyOn && !state.rule.anyOn
+                                val warningsOn = rule.lowBatteryPercent > 0 && state.rule.lowBatteryPercent == 0
                                 model.updateRule(rule)
-                                if (turnedOn) {
+                                if ((turnedOn || warningsOn) && !notificationsOn) {
                                     askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                if (turnedOn) {
                                     AutomationService.start(this@MainActivity)
                                 }
                             },
                             retry = {
-                                if (state.rule.switchOnPause) AutomationService.start(this@MainActivity) else model.connect()
+                                if (state.rule.anyOn) AutomationService.start(this@MainActivity) else model.connect()
                             },
-                            openDiagnostics = { diagnostics = true },
+                            openApps = { page = Page.APPS },
+                            openDiagnostics = { page = Page.DIAGNOSTICS },
                             openBluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
                             openBatterySettings = ::openAppSettings,
+                            openNotificationSettings = {
+                                open(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                                )
+                            },
                         ),
+                    )
+                } else if (allowed && page == Page.APPS) {
+                    AppsScreen(
+                        state,
+                        mediaAccess,
+                        updateRule = model::updateRule,
+                        openAccess = {
+                            open(
+                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                                    Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                                    MediaApps.component(this@MainActivity).flattenToString(),
+                                ),
+                            )
+                        },
+                        openAppSettings = ::openAppSettings,
+                        back = { page = Page.HOME },
                     )
                 } else if (allowed) {
                     TestScreen(
@@ -97,7 +133,7 @@ class MainActivity : ComponentActivity() {
                             recordHeard = model::recordHeard,
                             shareLog = { shareLog(state.log) },
                             openBluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
-                            back = { diagnostics = false },
+                            back = { page = Page.HOME },
                         ),
                     )
                 } else {
@@ -113,6 +149,8 @@ class MainActivity : ComponentActivity() {
 
     private fun hasPermissions() =
         PERMISSIONS.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun notificationsOn() = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 
     private fun isUnrestricted() =
         getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
@@ -134,6 +172,8 @@ class MainActivity : ComponentActivity() {
         } catch (_: ActivityNotFoundException) {
         }
     }
+
+    private enum class Page { HOME, APPS, DIAGNOSTICS }
 
     private companion object {
         val PERMISSIONS = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)

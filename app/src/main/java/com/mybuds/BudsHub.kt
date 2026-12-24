@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
@@ -28,6 +29,8 @@ enum class Heard(val label: String) {
     ANC("ANC"), TRANSPARENCY("Transparency"), OFF("Off"), NO_CHANGE("No change")
 }
 
+data class MediaApp(val packageName: String, val name: String)
+
 data class PairedDevice(val address: String, val name: String)
 
 data class ScreenState(
@@ -39,6 +42,8 @@ data class ScreenState(
     val heard: Map<Int, Heard> = emptyMap(),
     val log: List<String> = emptyList(),
     val rule: RuleSettings = RuleSettings(),
+    /** Apps seen playing media. Filled only if the user allows it. */
+    val apps: List<MediaApp> = emptyList(),
 ) {
     val battery: Battery? get() = buds.battery
 }
@@ -48,7 +53,7 @@ data class ScreenState(
 class BudsHub(private val app: Context) {
     private val scope = MainScope()
     private val prefs = app.getSharedPreferences("mybuds", Context.MODE_PRIVATE)
-    private val local = MutableStateFlow(ScreenState())
+    private val local = MutableStateFlow(ScreenState(apps = loadApps()))
     private val _rule = MutableStateFlow(loadRule())
     private val session = BudsSession(scope, ::log)
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
@@ -136,15 +141,42 @@ class BudsHub(private val app: Context) {
     }
 
     /** Changes the mode without marking it as a test, unlike [sendMode]. */
-    fun setMode(code: Int) = session.setMode(code)
+    suspend fun setMode(code: Int): Boolean = session.setModeAndWait(code)
+
+    /** The mode to go back to, kept because the buds may be put away while in transparency. */
+    var modeToRestore: Int?
+        get() = prefs.getInt(KEY_RESTORE, -1).takeIf { it >= 0 }
+        set(value) = prefs.edit { putInt(KEY_RESTORE, value ?: -1) }
 
     suspend fun readMode(): Int? = session.readMode()
+
+    fun refreshBattery() = session.refreshBattery()
+
+    /** Remembers an app that has played media, so it can be offered in the app list. */
+    fun sawApp(packageName: String) {
+        if (local.value.apps.any { it.packageName == packageName }) return
+        val known = prefs.getStringSet(KEY_APPS, emptySet()).orEmpty() + packageName
+        prefs.edit { putStringSet(KEY_APPS, known) }
+        local.update { it.copy(apps = loadApps()) }
+    }
+
+    private fun loadApps(): List<MediaApp> = prefs.getStringSet(KEY_APPS, emptySet()).orEmpty().mapNotNull {
+        try {
+            val info = app.packageManager.getApplicationInfo(it, 0)
+            MediaApp(it, app.packageManager.getApplicationLabel(info).toString())
+        } catch (_: PackageManager.NameNotFoundException) {
+            null // Uninstalled since.
+        }
+    }.sortedBy { it.name.lowercase() }
 
     fun updateRule(rule: RuleSettings) {
         prefs.edit {
             putBoolean(KEY_PAUSE, rule.switchOnPause)
             putBoolean(KEY_RESUME, rule.restoreOnResume)
             putLong(KEY_DELAY, rule.pauseDelayMs)
+            putStringSet(KEY_IGNORED, rule.ignoredApps)
+            putBoolean(KEY_CALLS, rule.duringCalls)
+            putInt(KEY_LOW_BATTERY, rule.lowBatteryPercent)
         }
         _rule.value = rule
     }
@@ -155,6 +187,9 @@ class BudsHub(private val app: Context) {
             prefs.getBoolean(KEY_PAUSE, defaults.switchOnPause),
             prefs.getBoolean(KEY_RESUME, defaults.restoreOnResume),
             prefs.getLong(KEY_DELAY, defaults.pauseDelayMs),
+            prefs.getStringSet(KEY_IGNORED, defaults.ignoredApps).orEmpty().toSet(),
+            prefs.getBoolean(KEY_CALLS, defaults.duringCalls),
+            prefs.getInt(KEY_LOW_BATTERY, defaults.lowBatteryPercent),
         )
     }
 
@@ -173,5 +208,10 @@ class BudsHub(private val app: Context) {
         const val KEY_PAUSE = "switch_on_pause"
         const val KEY_RESUME = "restore_on_resume"
         const val KEY_DELAY = "pause_delay_ms"
+        const val KEY_IGNORED = "ignored_apps"
+        const val KEY_CALLS = "during_calls"
+        const val KEY_LOW_BATTERY = "low_battery_percent"
+        const val KEY_RESTORE = "mode_to_restore"
+        const val KEY_APPS = "media_apps"
     }
 }

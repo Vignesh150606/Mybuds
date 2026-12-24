@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import com.mybuds.BudsHub
 import com.mybuds.Connection
@@ -19,19 +20,26 @@ import com.mybuds.R
 import com.mybuds.hub
 import com.mybuds.protocol.TRANSPARENCY_MODE
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** Keeps the buds connected and runs the pause rule while the app is closed. */
+/** Keeps the buds connected and runs the automations while the app is closed. */
 class AutomationService : Service() {
     private val scope = MainScope()
     private lateinit var hub: BudsHub
-    private lateinit var rule: PauseRule
+    private lateinit var rule: TransparencyRule
     private lateinit var playback: PlaybackWatcher
+    private lateinit var calls: CallWatcher
+    private lateinit var mediaApps: MediaApps
+    private val batteryAlert = BatteryAlert(::warnLowBattery)
+    private var lastApp: String? = null
     private var retries = 0
     private var started = false
 
@@ -47,11 +55,15 @@ class AutomationService : Service() {
             return START_NOT_STICKY
         }
         if (!started) begin()
+        // Access may have been granted since the last start.
+        mediaApps.start()
         if (intent?.getBooleanExtra(BUDS_JUST_CONNECTED, false) == true) {
             // The phone is still setting up sound at this point and often refuses a second connection.
             scope.launch {
-                delay(SETTLE_MS)
-                connect()
+                awake(SETTLE_MS * 2) {
+                    delay(SETTLE_MS)
+                    connect()
+                }
             }
         } else {
             connect()
@@ -63,7 +75,7 @@ class AutomationService : Service() {
         started = true
         hub = hub()
         hub.refreshDevices()
-        rule = PauseRule(
+        rule = TransparencyRule(
             scope,
             transparency = TRANSPARENCY_MODE,
             readMode = {
@@ -73,21 +85,48 @@ class AutomationService : Service() {
                 hub.log("Automation: mode %02X".format(code))
                 hub.setMode(code)
             },
+            ignorePause = {
+                (lastApp in hub.rule.value.ignoredApps).also { if (it) hub.log("Automation: ignored a pause from an app you excluded") }
+            },
+            savedMode = hub.modeToRestore,
+            saveMode = { hub.modeToRestore = it },
+            awake = { work -> awake(SWITCH_AWAKE_MS, work) },
         )
+        calls = CallWatcher(this) { inCall ->
+            if (inCall) hub.log("In a call")
+            rule.onCallChanged(inCall)
+        }
+        mediaApps = MediaApps(this) { app ->
+            lastApp = app
+            hub.sawApp(app)
+        }
         playback = PlaybackWatcher(this) { playing ->
             hub.log(if (playing) "Media playing" else "Media stopped")
             rule.onPlaybackChanged(playing)
         }
         scope.launch {
             hub.rule.collect {
-                rule.settings = it
-                if (!it.switchOnPause) stopSelf()
+                rule.update(it)
+                if (!it.anyOn) {
+                    // Go back to the previous mode before letting go of the buds.
+                    withTimeoutOrNull(FINISH_MS) { rule.finish() }
+                    if (!hub.rule.value.anyOn) {
+                        rule.forget()
+                        stopSelf()
+                    }
+                }
             }
+        }
+        scope.launch {
+            combine(hub.buds.map { it.battery }, hub.rule) { battery, rule -> battery to rule.lowBatteryPercent }
+                .distinctUntilChanged()
+                .collect { (battery, threshold) -> batteryAlert.check(battery, threshold) }
         }
         scope.launch {
             hub.buds.map { it.connection }.distinctUntilChanged().collectLatest(::onConnection)
         }
         playback.start()
+        calls.start()
     }
 
     private fun connect() {
@@ -105,21 +144,47 @@ class AutomationService : Service() {
             is Connection.Ready -> {
                 retries = 0
                 rule.onConnected()
+                // In case this model doesn't announce battery changes itself.
+                while (true) {
+                    delay(BATTERY_POLL_MS)
+                    hub.refreshBattery()
+                }
             }
             is Connection.Failed -> {
                 rule.onDisconnected()
                 val wait = RETRY_DELAYS_MS.getOrNull(retries)
                 if (wait != null) {
                     retries++
-                    delay(wait)
-                    connect()
+                    awake(wait + SETTLE_MS) {
+                        delay(wait)
+                        connect()
+                    }
                 } else {
                     // The receiver starts this again the next time the buds connect.
                     hub.gaveUpAt = SystemClock.elapsedRealtime()
                     stopSelf()
                 }
             }
-            else -> rule.onDisconnected()
+            is Connection.Trying -> {
+                rule.onDisconnected()
+                awake(CONNECT_AWAKE_MS) { awaitCancellation() }
+            }
+            Connection.Idle -> rule.onDisconnected()
+        }
+    }
+
+    /**
+     * Keeps the processor on while [work] runs. Without this, waits stop when the phone sleeps,
+     * which is just what happens after pausing with the screen off. [limitMs] caps battery use.
+     */
+    private suspend fun awake(limitMs: Long, work: suspend () -> Unit) {
+        val lock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mybuds:automation")
+        lock.acquire(limitMs)
+        try {
+            work()
+        } finally {
+            if (lock.isHeld) lock.release()
         }
     }
 
@@ -127,6 +192,8 @@ class AutomationService : Service() {
         scope.cancel()
         if (started) {
             playback.stop()
+            calls.stop()
+            mediaApps.stop()
             // A failure stays on screen, so only an open connection is closed.
             if (isLive()) hub.disconnect()
         }
@@ -136,22 +203,43 @@ class AutomationService : Service() {
 
     private fun notification(): Notification {
         val channel = NotificationChannel(CHANNEL, "Automation", NotificationManager.IMPORTANCE_LOW)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
-        return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_buds)
-            .setContentTitle("Pause to transparency is on")
-            .setContentText("Watching for media to pause")
-            .setContentIntent(open)
+        return builder(channel)
+            .setContentTitle("Mybuds automation is on")
+            .setContentText("Tap to change what it does")
             .setOngoing(true)
             .build()
     }
 
+    private fun warnLowBattery(percent: Int) {
+        hub.log("Low battery: $percent%")
+        val channel = NotificationChannel(BATTERY_CHANNEL, "Low battery", NotificationManager.IMPORTANCE_DEFAULT)
+        val warning = builder(channel)
+            .setContentTitle("Buds battery at $percent%")
+            .setContentText("Put them in the case to charge")
+            .setAutoCancel(true)
+            .build()
+        // Android drops this silently if notifications are off.
+        getSystemService(NotificationManager::class.java).notify(BATTERY_NOTIFICATION_ID, warning)
+    }
+
+    private fun builder(channel: NotificationChannel): Notification.Builder {
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(this, channel.id).setSmallIcon(R.drawable.ic_buds).setContentIntent(open)
+    }
+
     companion object {
         private const val CHANNEL = "automation"
+        private const val BATTERY_CHANNEL = "battery"
         private const val NOTIFICATION_ID = 1
+        private const val BATTERY_NOTIFICATION_ID = 2
+        /** The longest pause delay plus time for the buds to answer. */
+        private const val SWITCH_AWAKE_MS = 20_000L
+        private const val CONNECT_AWAKE_MS = 60_000L
+        private const val FINISH_MS = 8_000L
+        private const val BATTERY_POLL_MS = 5 * 60_000L
         private const val BUDS_JUST_CONNECTED = "buds_just_connected"
         private const val SETTLE_MS = 3_000L
         private const val QUIET_AFTER_FAILURE_MS = 3_000L

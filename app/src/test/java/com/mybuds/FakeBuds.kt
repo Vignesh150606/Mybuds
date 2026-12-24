@@ -19,6 +19,7 @@ class FakeBuds(
     val received = ArrayList<Int>()
     var closed = false
     var mode = 1
+    var leftPercent = 100
     private var unlocked = !needsToken
 
     override suspend fun open() {
@@ -31,7 +32,7 @@ class FakeBuds(
         if (frame.command == Command.REGISTER) unlocked = true
         if (!answers || !unlocked) return
         val payload = when (frame.command) {
-            Command.BATTERY -> byteArrayOf(0, 3, 1, 100, 2, 100, 3, 70)
+            Command.BATTERY -> byteArrayOf(0, 3, 1, leftPercent.toByte(), 2, 100, 3, 70)
             Command.MODE_GET -> byteArrayOf(0, 1, 1, mode.toByte())
             Command.MODE_SET -> {
                 val code = frame.payload[2].toInt()

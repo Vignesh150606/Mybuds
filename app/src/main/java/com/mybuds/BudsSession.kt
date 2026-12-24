@@ -110,7 +110,18 @@ class BudsSession(private val scope: CoroutineScope, private val log: (String) -
         }
     }
 
-    private suspend fun changeMode(code: Int) {
+    /** Like [setMode], but waits for the answer. True if the buds accepted. */
+    suspend fun setModeAndWait(code: Int): Boolean {
+        if (_state.value.connection !is Connection.Ready) return false
+        return try {
+            modeChanges.withLock { changeMode(code) }
+        } catch (e: IOException) {
+            log("Send failed: ${e.message}")
+            false
+        }
+    }
+
+    private suspend fun changeMode(code: Int): Boolean {
         _state.update { it.copy(refusedMode = null) }
         val accepted = ask(requests.setMode(code))?.let(Replies::modeAccepted)
         if (accepted != true) {
@@ -119,7 +130,10 @@ class BudsSession(private val scope: CoroutineScope, private val log: (String) -
         }
         delay(MODE_SETTLE_MS)
         ask(requests.readMode())
+        return accepted == true
     }
+
+    fun refreshBattery() = whenReady { ask(requests.battery()) }
 
     private fun whenReady(action: suspend () -> Unit) {
         if (_state.value.connection !is Connection.Ready) return
@@ -184,7 +198,10 @@ class BudsSession(private val scope: CoroutineScope, private val log: (String) -
         Replies.mode(frame)?.let { mode -> _state.update { it.copy(reportedMode = mode) } }
         replies.tryEmit(frame)
         // The buds announce a change, such as a long press, so ask what it is now.
-        if (frame.command == Command.NOTIFICATION) whenReady { send(requests.readMode()) }
+        // The first byte says what changed: 1 is the battery.
+        if (frame.command == Command.NOTIFICATION) {
+            if (frame.payload.firstOrNull() == 1.toByte()) refreshBattery() else whenReady { send(requests.readMode()) }
+        }
     }
 
     private fun release() {

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onRoot
 import com.mybuds.automation.RuleSettings
 import com.mybuds.protocol.Battery
 import com.mybuds.protocol.BatteryLevel
+import com.mybuds.ui.AppsScreen
 import com.mybuds.ui.HomeActions
 import com.mybuds.ui.HomeScreen
 import com.mybuds.ui.MybudsTheme
@@ -46,7 +47,7 @@ abstract class ScreenshotTest {
         ),
     )
 
-    protected val on = RuleSettings(switchOnPause = true)
+    protected val on = RuleSettings(switchOnPause = true, duringCalls = true, lowBatteryPercent = 20)
 
     protected fun shoot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
         compose.setContent { MybudsTheme(dark, content) }
@@ -57,12 +58,20 @@ abstract class ScreenshotTest {
 }
 
 class HomeScreenshotTest : ScreenshotTest() {
-    @Test fun homeOff() = shoot("home-off") { HomeScreen(ready.copy(buds = BudsState()), true, HomeActions()) }
-    @Test fun homeOn() = shoot("home-on") { HomeScreen(ready.copy(rule = on), false, HomeActions()) }
-    @Test fun homeOnDark() = shoot("home-on-dark", dark = true) { HomeScreen(ready.copy(rule = on), false, HomeActions()) }
+    @Test fun apps() = shoot("apps") {
+        val apps = listOf(MediaApp("a", "Podcasts"), MediaApp("b", "Spotify"), MediaApp("c", "YouTube"))
+        AppsScreen(ready.copy(apps = apps, rule = on.copy(ignoredApps = setOf("a"))), true, {}, {}, {}, {})
+    }
+    @Test fun appsNoAccess() = shoot("apps-no-access") { AppsScreen(ready, false, {}, {}, {}, {}) }
+    @Test @Config(qualifiers = "w411dp-h1300dp-xhdpi") fun homeWholePage() = shoot("home-whole-page") {
+        HomeScreen(ready.copy(rule = on), false, false, HomeActions())
+    }
+    @Test fun homeOff() = shoot("home-off") { HomeScreen(ready.copy(buds = BudsState()), true, true, HomeActions()) }
+    @Test fun homeOn() = shoot("home-on") { HomeScreen(ready.copy(rule = on), false, true, HomeActions()) }
+    @Test fun homeOnDark() = shoot("home-on-dark", dark = true) { HomeScreen(ready.copy(rule = on), false, true, HomeActions()) }
 
     @Test @Config(fontScale = 1.5f) fun homeLargeText() = shoot("home-large-text") {
-        HomeScreen(ready.copy(rule = on, buds = BudsState(Connection.Failed(Failure.REFUSED))), false, HomeActions())
+        HomeScreen(ready.copy(rule = on, buds = BudsState(Connection.Failed(Failure.REFUSED))), false, true, HomeActions())
     }
 }
 
