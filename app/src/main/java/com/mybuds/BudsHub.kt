@@ -10,6 +10,8 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.util.Log
+import android.os.SystemClock
+import com.mybuds.automation.BatteryClock
 import com.mybuds.automation.RuleSettings
 import com.mybuds.automation.SpeakerGuard
 import com.mybuds.automation.StartingVolume
@@ -18,6 +20,12 @@ import com.mybuds.link.BudsUuids
 import com.mybuds.link.GattLink
 import com.mybuds.link.RfcommLink
 import com.mybuds.protocol.Battery
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.roundToInt
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,6 +55,8 @@ data class ScreenState(
     val rule: RuleSettings = RuleSettings(),
     /** Apps seen playing media. Filled only if the user allows it. */
     val apps: List<MediaApp> = emptyList(),
+    /** Null while it is still being learned, or the buds are away. */
+    val minutesLeft: Int? = null,
 ) {
     val battery: Battery? get() = buds.battery
 }
@@ -68,8 +78,13 @@ class BudsHub(private val app: Context) {
     val buds: StateFlow<BudsState> = session.state
     val rule: StateFlow<RuleSettings> = _rule
 
+    private val _minutesLeft = MutableStateFlow<Int?>(null)
+    val minutesLeft: StateFlow<Int?> = _minutesLeft
+
     val state: StateFlow<ScreenState> =
-        combine(local, buds, rule) { screen, buds, rule -> screen.copy(buds = buds, rule = rule) }
+        combine(local, buds, rule, minutesLeft) { screen, buds, rule, left ->
+            screen.copy(buds = buds, rule = rule, minutesLeft = left)
+        }
         .stateIn(scope, SharingStarted.Eagerly, ScreenState(rule = rule.value))
 
     /** Whether the phone is using Bluetooth headphones right now. */
@@ -82,6 +97,25 @@ class BudsHub(private val app: Context) {
 
     /** When the automation last stopped trying, in time since boot. */
     var gaveUpAt: Long? = null
+
+    private val batteryClock = BatteryClock(prefs.getFloat(KEY_DRAIN, 0f).toDouble().takeIf { it > 0 }) {
+        log("Battery: 10% lasts about ${(it * 10 / MINUTE_MS).roundToInt()} min")
+        prefs.edit { putFloat(KEY_DRAIN, it.toFloat()) }
+    }
+
+    init {
+        scope.launch {
+            buds.map { BatteryClock.lowest(it.battery) }.distinctUntilChanged().collectLatest { reading ->
+                batteryClock.onReading(reading, SystemClock.elapsedRealtime())
+                while (true) {
+                    _minutesLeft.value = batteryClock.minutesLeft(SystemClock.elapsedRealtime())
+                    // Nothing to count down until the next reading.
+                    if (_minutesLeft.value == null) break
+                    delay(MINUTE_MS)
+                }
+            }
+        }
+    }
 
     val hasDevice: Boolean get() = local.value.selected != null
 
@@ -200,6 +234,7 @@ class BudsHub(private val app: Context) {
             putBoolean(KEY_SAFE_VOLUME, rule.safeVolume)
             putInt(KEY_SAFE_PERCENT, rule.safeVolumePercent)
             putBoolean(KEY_SPEAKER_GUARD, rule.speakerGuard)
+            putBoolean(KEY_WARN_TIME, rule.warnTimeLeft)
         }
         _rule.value = rule
     }
@@ -220,6 +255,7 @@ class BudsHub(private val app: Context) {
             prefs.getBoolean(KEY_SAFE_VOLUME, defaults.safeVolume),
             prefs.getInt(KEY_SAFE_PERCENT, defaults.safeVolumePercent),
             prefs.getBoolean(KEY_SPEAKER_GUARD, defaults.speakerGuard),
+            prefs.getBoolean(KEY_WARN_TIME, defaults.warnTimeLeft),
         )
     }
 
@@ -250,6 +286,9 @@ class BudsHub(private val app: Context) {
         const val KEY_SAFE_VOLUME = "safe_volume"
         const val KEY_SAFE_PERCENT = "safe_volume_percent"
         const val KEY_SPEAKER_GUARD = "speaker_guard"
+        const val KEY_WARN_TIME = "warn_time_left"
+        const val KEY_DRAIN = "ms_per_percent"
+        const val MINUTE_MS = 60_000L
         const val KEY_RESTORE = "mode_to_restore"
         const val KEY_APPS = "media_apps"
     }

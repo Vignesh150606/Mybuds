@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.mybuds.R
 import com.mybuds.automation.RuleSettings
 import com.mybuds.automation.StartingVolume
+import com.mybuds.automation.TimeAlert
+import com.mybuds.automation.timeLeftText
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -52,7 +54,7 @@ class AutomationActions(
 
 /** What Mybuds does by itself, one block for each thing that can set it off. */
 @Composable
-fun AutomationsScreen(rule: RuleSettings, unrestricted: Boolean, notificationsOn: Boolean, actions: AutomationActions) {
+fun AutomationsScreen(rule: RuleSettings, minutesLeft: Int?, unrestricted: Boolean, notificationsOn: Boolean, actions: AutomationActions) {
     var choosingStart by rememberSaveable { mutableStateOf(false) }
     if (choosingStart) {
         ChoiceSheet("Start in", START_MODES, rule.modeOnConnect, { choosingStart = false }) {
@@ -115,7 +117,7 @@ fun AutomationsScreen(rule: RuleSettings, unrestricted: Boolean, notificationsOn
             }
         }
         item { Gap() }
-        item { LowBatteryGroup(rule, notificationsOn, actions) }
+        item { LowBatteryGroup(rule, minutesLeft, notificationsOn, actions) }
     }
 }
 
@@ -210,7 +212,7 @@ private fun SafeVolume(rule: RuleSettings, actions: AutomationActions) {
 }
 
 @Composable
-private fun LowBatteryGroup(rule: RuleSettings, notificationsOn: Boolean, actions: AutomationActions) {
+private fun LowBatteryGroup(rule: RuleSettings, minutesLeft: Int?, notificationsOn: Boolean, actions: AutomationActions) {
     Group {
         RowBody("When a bud runs low", "Send a notification when it drops to", icon = R.drawable.ic_battery)
         PillSelector(
@@ -218,7 +220,13 @@ private fun LowBatteryGroup(rule: RuleSettings, notificationsOn: Boolean, action
             BATTERY_LEVELS.indexOf(rule.lowBatteryPercent),
             Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
         ) { actions.updateRule(rule.copy(lowBatteryPercent = BATTERY_LEVELS[it])) }
-        AnimatedVisibility(rule.lowBatteryPercent > 0 && !notificationsOn) {
+        SwitchRow(
+            "When ${TimeAlert.WARN_AT} minutes are left",
+            if (minutesLeft != null) "Now " + timeLeftText(minutesLeft)
+            else "Works out how long yours last. While connected, it needs to see the battery drop twice.",
+            rule.warnTimeLeft,
+        ) { actions.updateRule(rule.copy(warnTimeLeft = it)) }
+        AnimatedVisibility(rule.sendsWarnings && !notificationsOn) {
             Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
                 Text(
                     "Notifications are off for Mybuds, so this can't warn you.",

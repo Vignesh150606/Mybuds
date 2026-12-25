@@ -108,7 +108,7 @@ class HomeScreenshotTest : ScreenshotTest() {
     }
     @Test fun homeLongName() = shoot("home-long-name", dark = true) {
         val named = PairedDevice("1", "Somebody's OnePlus Nord Buds 3")
-        Home(ready.copy(selected = named, buds = ready.buds.copy(battery = Battery(BatteryLevel(100, false), BatteryLevel(100, false), BatteryLevel(0, false)))))
+        Home(ready.copy(selected = named, minutesLeft = 200, buds = ready.buds.copy(battery = Battery(BatteryLevel(100, false), BatteryLevel(100, false), BatteryLevel(0, false)))))
     }
     @Test fun homePicker() = shoot("home-picker") {
         Home(ScreenState(devices = listOf(buds, PairedDevice("2", "Car audio"))))
@@ -119,13 +119,13 @@ class HomeScreenshotTest : ScreenshotTest() {
         Home(ready.copy(rule = on, buds = BudsState(Connection.Failed(Failure.REFUSED))))
     }
 
-    @Composable private fun Automations(rule: RuleSettings, unrestricted: Boolean = true, notifications: Boolean = true) =
-        AppFrame(Tab.AUTOMATIONS, { it }, true, {}) { AutomationsScreen(rule, unrestricted, notifications, AutomationActions()) }
+    @Composable private fun Automations(rule: RuleSettings, unrestricted: Boolean = true, notifications: Boolean = true, minutesLeft: Int? = null) =
+        AppFrame(Tab.AUTOMATIONS, { it }, true, {}) { AutomationsScreen(rule, minutesLeft, unrestricted, notifications, AutomationActions()) }
 
     @Test @Config(qualifiers = "w411dp-h1400dp-xhdpi") fun automations() = shoot("automations") { Automations(on, false, false) }
     @Test fun automationsOff() = shoot("automations-off") { Automations(RuleSettings()) }
-    @Test @Config(qualifiers = "w411dp-h1100dp-xhdpi") fun automationsDark() = shoot("automations-dark", dark = true) {
-        Automations(on.copy(pauseDelayMs = 10_000, restoreOnResume = false, modeOnConnect = 4, safeVolume = true, speakerGuard = true))
+    @Test @Config(qualifiers = "w411dp-h1600dp-xhdpi") fun automationsDark() = shoot("automations-dark", dark = true) {
+        Automations(on.copy(pauseDelayMs = 10_000, restoreOnResume = false, modeOnConnect = 4, safeVolume = true, speakerGuard = true, warnTimeLeft = true), minutesLeft = 200)
     }
     @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1700dp-xhdpi") fun automationsLargeText() = shoot("automations-large-text") { Automations(on.copy(safeVolume = true)) }
 }

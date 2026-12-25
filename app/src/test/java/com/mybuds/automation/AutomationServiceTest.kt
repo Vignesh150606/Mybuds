@@ -296,7 +296,7 @@ class AutomationServiceTest {
     }
 
     @Test fun `automation settings are kept`() {
-        val rule = RuleSettings(modeOnConnect = OFF_MODE, appSounds = mapOf("a.b" to 5, "c" to 7), otherAppsSound = 0, safeVolume = true, safeVolumePercent = 25, speakerGuard = true)
+        val rule = RuleSettings(modeOnConnect = OFF_MODE, appSounds = mapOf("a.b" to 5, "c" to 7), otherAppsSound = 0, safeVolume = true, safeVolumePercent = 25, speakerGuard = true, warnTimeLeft = true)
         app.hub.updateRule(rule)
         assertEquals(rule, BudsHub(app).rule.value)
         assertTrue(rule.anyOn)
@@ -444,6 +444,28 @@ class AutomationServiceTest {
             service.onStartCommand(justConnected(), 0, 2)
             pass(seconds = 10)
             assertEquals(1, opened.size)
+        }
+    }
+
+    @Test fun `learns how long the buds last and warns once half an hour before the end`() {
+        val fake = FakeBuds("good").apply { leftPercent = 50 }
+        withService(fake, rule = RuleSettings(warnTimeLeft = true)) {
+            val notes = shadowOf(app.getSystemService(NotificationManager::class.java))
+            fun warning() = notes.allNotifications.map { it.extras.getString(Notification.EXTRA_TITLE) }.filter { "Your buds" in it.orEmpty() }
+            // The service asks every 5 minutes.
+            pass(seconds = 20 * 60)
+            assertNull(app.hub.minutesLeft.value)
+            fake.leftPercent = 40
+            pass(seconds = 40 * 60)
+            assertNull(app.hub.minutesLeft.value)
+            fake.leftPercent = 30
+            pass(seconds = 6 * 60)
+            // 40 minutes for each 10%.
+            assertEquals(120.0, app.hub.minutesLeft.value!!.toDouble(), 7.0)
+            assertEquals(emptyList<String>(), warning())
+            fake.leftPercent = 10
+            pass(seconds = 30 * 60)
+            assertEquals(listOf("Your buds have about 30 min left"), warning())
         }
     }
 

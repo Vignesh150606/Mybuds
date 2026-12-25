@@ -53,6 +53,7 @@ import com.mybuds.PairedDevice
 import com.mybuds.R
 import com.mybuds.ScreenState
 import com.mybuds.automation.RuleSettings
+import com.mybuds.automation.timeLeftText
 import com.mybuds.protocol.ANC_MODE
 import com.mybuds.protocol.BatteryLevel
 import com.mybuds.protocol.OFF_MODE
@@ -130,7 +131,7 @@ private fun summary(rule: RuleSettings): String {
         "connecting".takeIf { rule.modeOnConnect != null || rule.safeVolume },
         "disconnecting".takeIf { rule.speakerGuard },
         "app sounds".takeIf { rule.appSounds.isNotEmpty() || rule.otherAppsSound != null },
-        "low battery".takeIf { rule.lowBatteryPercent > 0 },
+        "low battery".takeIf { rule.sendsWarnings },
     )
     return if (on.isEmpty()) "Nothing is on yet" else "On for " + on.joinToString()
 }
@@ -157,7 +158,7 @@ private fun StageTitle(state: ScreenState, actions: HomeActions) {
             when (connection) {
                 Connection.Idle -> if (state.rule.anyOn) "Waiting for your buds to connect" else "Not connected"
                 is Connection.Trying -> "Connecting"
-                is Connection.Ready -> "Connected"
+                is Connection.Ready -> "Connected" + state.minutesLeft?.let { ", " + timeLeftText(it) }.orEmpty()
                 is Connection.Failed -> when (connection.why) {
                     Failure.REFUSED -> "Couldn't reach the buds. Take them out of the case, and close HeyMelody if it's open."
                     Failure.SILENT -> "The buds didn't answer. Open Diagnostics and share the log."

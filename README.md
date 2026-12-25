@@ -18,7 +18,8 @@ Automations:
 - **Safe starting volume:** turns media down to your level, 40% at first, each time the buds connect
 - **Speaker guard:** turns media on the phone's speaker to zero when the buds disconnect
 - **Sound for each app:** its own equaliser when an app starts playing
-- **Low battery warning:** at 10, 20 or 30%
+- **Low battery warning:** at 10, 20 or 30%, or when about 30 minutes are left
+- **Time left:** learned from how fast your own buds drain
 - **Quick settings tile:** turns pause to transparency on and off
 
 Settings kept on the buds, the ones HeyMelody offers for this model:

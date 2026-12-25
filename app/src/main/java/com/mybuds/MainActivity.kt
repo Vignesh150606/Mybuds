@@ -135,12 +135,13 @@ class MainActivity : ComponentActivity() {
                         )
                         Page.AUTOMATIONS -> AutomationsScreen(
                             state.rule,
+                            state.minutesLeft,
                             unrestricted,
                             notificationsOn,
                             AutomationActions(
                                 updateRule = { rule ->
                                     val turnedOn = rule.anyOn && !state.rule.anyOn
-                                    val warningsOn = rule.lowBatteryPercent > 0 && state.rule.lowBatteryPercent == 0
+                                    val warningsOn = rule.sendsWarnings && !state.rule.sendsWarnings
                                     model.updateRule(rule)
                                     if ((turnedOn || warningsOn) && !notificationsOn) {
                                         askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)

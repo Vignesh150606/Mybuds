@@ -25,11 +25,16 @@ data class RuleSettings(
     val safeVolumePercent: Int = 40,
     /** Turn media on the phone's speaker to zero when the buds disconnect. */
     val speakerGuard: Boolean = false,
+    /** Warn when the buds have about half an hour left. */
+    val warnTimeLeft: Boolean = false,
 ) {
     /** Whether anything needs the background service. */
     val anyOn
         get() = switchOnPause || duringCalls || lowBatteryPercent > 0 || modeOnConnect != null ||
-            appSounds.isNotEmpty() || otherAppsSound != null || safeVolume || speakerGuard
+            appSounds.isNotEmpty() || otherAppsSound != null || safeVolume || speakerGuard || warnTimeLeft
+
+    /** Whether anything needs notifications to be allowed. */
+    val sendsWarnings get() = lowBatteryPercent > 0 || warnTimeLeft
 
     fun soundFor(app: String) = appSounds[app] ?: otherAppsSound
 }

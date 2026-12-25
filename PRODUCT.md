@@ -17,7 +17,7 @@ They open the app mainly to set up automations, then leave it to run.
 Make the buds react to what the phone is doing. First rule: when audio or video pauses, switch to transparency.
 
 ## Capabilities and Constraints
-- Automations: pause, calls, mode on connect, safe starting volume, speaker guard, sound for each app, low battery warning, quick settings tile.
+- Automations: pause, calls, mode on connect, safe starting volume, speaker guard, sound for each app, low battery warning, time left, quick settings tile.
 - Settings on the buds: noise mode, equaliser, bass, game mode, touch controls, dual connection, find my buds.
 - The buds are drawn in the colour the user picks: gray, white or blue.
 - The find sound is loud. It always asks first and always stops by itself.

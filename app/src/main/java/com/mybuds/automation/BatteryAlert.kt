@@ -11,9 +11,7 @@ class BatteryAlert(private val warn: (percent: Int) -> Unit) {
             warned = false
             return
         }
-        val lowest = listOfNotNull(battery?.left, battery?.right)
-            .filterNot { it.charging }
-            .minOfOrNull { it.percent } ?: return
+        val lowest = BatteryClock.lowest(battery)?.percent ?: return
         if (lowest > threshold + RECHARGED_BY) warned = false
         if (lowest <= threshold && !warned) {
             warned = true

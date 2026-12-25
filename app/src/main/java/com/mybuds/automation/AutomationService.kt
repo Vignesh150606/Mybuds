@@ -43,6 +43,7 @@ class AutomationService : Service() {
     private lateinit var calls: CallWatcher
     private lateinit var mediaApps: MediaApps
     private val batteryAlert = BatteryAlert(::warnLowBattery)
+    private val timeAlert = TimeAlert(::warnTimeLeft)
     private var lastApp: String? = null
     private var playing = false
 
@@ -165,6 +166,11 @@ class AutomationService : Service() {
             combine(hub.buds.map { it.battery }, hub.rule) { battery, rule -> battery to rule.lowBatteryPercent }
                 .distinctUntilChanged()
                 .collect { (battery, threshold) -> batteryAlert.check(battery, threshold) }
+        }
+        scope.launch {
+            combine(hub.minutesLeft, hub.rule) { left, rule -> left to rule.warnTimeLeft }
+                .distinctUntilChanged()
+                .collect { (left, on) -> timeAlert.check(left, on) }
         }
         scope.launch {
             hub.buds.map { it.connection }.distinctUntilChanged().collectLatest(::onConnection)
@@ -296,10 +302,20 @@ class AutomationService : Service() {
 
     private fun warnLowBattery(percent: Int) {
         hub.log("Low battery: $percent%")
+        val left = hub.minutesLeft.value?.let { timeLeftText(it).replaceFirstChar(Char::uppercase) + ". " }.orEmpty()
+        warn("Buds battery at $percent%", left + "Put them in the case to charge")
+    }
+
+    private fun warnTimeLeft(minutes: Int) {
+        hub.log("Low battery: ${timeLeftText(minutes)}")
+        warn("Your buds have ${timeLeftText(minutes)}", "Put them in the case to charge")
+    }
+
+    private fun warn(title: String, text: String) {
         val channel = NotificationChannel(BATTERY_CHANNEL, "Low battery", NotificationManager.IMPORTANCE_DEFAULT)
         val warning = builder(channel)
-            .setContentTitle("Buds battery at $percent%")
-            .setContentText("Put them in the case to charge")
+            .setContentTitle(title)
+            .setContentText(text)
             .setAutoCancel(true)
             .build()
         // Android drops this silently if notifications are off.
