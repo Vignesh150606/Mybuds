@@ -14,7 +14,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 
 // Deep blue ink on cool neutrals. Every role is set, or Material fills the gaps with its own purple.
 private val Light = lightColorScheme(
@@ -117,17 +117,18 @@ private val LightGrounds = Grounds(Color(0xFFB1CADA), Color(0xFFD3D9DC), Color(0
 private val DarkGrounds = Grounds(Color(0xFF17344A), Color(0xFF272D31), Color(0xFF255763))
 
 // The phone's own typeface, with weight doing the work.
+// All in sp: text fields blend two of these, and mixing sp with em crashes.
 private val Type = Typography().run {
     copy(
-        displaySmall = displaySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em),
-        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em),
-        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.015).em),
-        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.01).em),
-        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.em),
-        titleSmall = titleSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.em),
-        bodyLarge = bodyLarge.copy(letterSpacing = 0.em),
-        bodyMedium = bodyMedium.copy(letterSpacing = 0.em),
-        labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.em),
+        displaySmall = displaySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.72).sp),
+        headlineMedium = headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.56).sp),
+        headlineSmall = headlineSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.36).sp),
+        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.22).sp),
+        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+        titleSmall = titleSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
+        bodyLarge = bodyLarge.copy(letterSpacing = 0.sp),
+        bodyMedium = bodyMedium.copy(letterSpacing = 0.sp),
+        labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp),
     )
 }
 

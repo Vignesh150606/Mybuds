@@ -18,6 +18,18 @@ import com.mybuds.protocol.LinkedDevice
 import com.mybuds.protocol.SettingsReplies
 import com.mybuds.protocol.SwitchId
 import com.mybuds.protocol.TouchAction
+import com.mybuds.trip.Spot
+import com.mybuds.trip.Stop
+import com.mybuds.trip.Trip
+import com.mybuds.ui.StopFields
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.mybuds.ui.StopActions
+import com.mybuds.ui.StopsScreen
 import com.mybuds.ui.AppFrame
 import com.mybuds.ui.AppSoundsScreen
 import com.mybuds.ui.AppsScreen
@@ -128,6 +140,29 @@ class HomeScreenshotTest : ScreenshotTest() {
         Automations(on.copy(pauseDelayMs = 10_000, restoreOnResume = false, modeOnConnect = 4, safeVolume = true, speakerGuard = true, warnTimeLeft = true), minutesLeft = 200)
     }
     @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1700dp-xhdpi") fun automationsLargeText() = shoot("automations-large-text") { Automations(on.copy(safeVolume = true)) }
+}
+
+class StopsScreenshotTest : ScreenshotTest() {
+    private val stops = listOf(
+        Stop(1, "College", Spot(12.0, 80.0), 1_000), Stop(2, "Home", Spot(12.1, 80.1), 500), Stop(3, "Grandma's village", Spot(11.0, 79.0), 5_000),
+    )
+
+    @Composable private fun Stops(trip: Trip? = null, stops: List<Stop> = this.stops, unrestricted: Boolean = true) =
+        StopsScreen(stops, trip, unrestricted, locationOn = true, trying = false, shared = null, StopActions())
+
+    /** Text boxes blend two text styles, which once crashed. */
+    @Test fun stopFields() = shoot("stop-fields") {
+        Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(24.dp)) {
+            StopFields("Home", {}, "2.5", {})
+            StopFields("", {}, "0", {})
+        }
+    }
+
+    @Test fun stops() = shoot("stops") { Stops() }
+    @Test fun stopsEmpty() = shoot("stops-empty", dark = true) { Stops(stops = emptyList()) }
+    @Test @Config(qualifiers = "w411dp-h1100dp-xhdpi") fun stopsTrip() = shoot("stops-trip", dark = true) { Stops(Trip(stops[0], 6_230.0), unrestricted = false) }
+    @Test fun stopsLost() = shoot("stops-lost") { Stops(Trip(stops[1], 2_100.0, lost = true)) }
+    @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1300dp-xhdpi") fun stopsLargeText() = shoot("stops-large-text") { Stops(Trip(stops[2], 940.0, arrived = true)) }
 }
 
 class SettingsScreenshotTest : ScreenshotTest() {

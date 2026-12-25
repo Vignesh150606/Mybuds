@@ -48,13 +48,14 @@ class AutomationActions(
     val updateRule: (RuleSettings) -> Unit = {},
     val openApps: () -> Unit = {},
     val openAppSounds: () -> Unit = {},
+    val openStops: () -> Unit = {},
     val openAppSettings: () -> Unit = {},
     val openNotificationSettings: () -> Unit = {},
 )
 
 /** What Mybuds does by itself, one block for each thing that can set it off. */
 @Composable
-fun AutomationsScreen(rule: RuleSettings, minutesLeft: Int?, unrestricted: Boolean, notificationsOn: Boolean, actions: AutomationActions) {
+fun AutomationsScreen(rule: RuleSettings, minutesLeft: Int?, unrestricted: Boolean, notificationsOn: Boolean, actions: AutomationActions, onTheWayTo: String? = null) {
     var choosingStart by rememberSaveable { mutableStateOf(false) }
     if (choosingStart) {
         ChoiceSheet("Start in", START_MODES, rule.modeOnConnect, { choosingStart = false }) {
@@ -113,6 +114,16 @@ fun AutomationsScreen(rule: RuleSettings, minutesLeft: Int?, unrestricted: Boole
                         else -> "Give music and videos their own equaliser"
                     },
                     R.drawable.ic_apps, onClick = actions.openAppSounds,
+                )
+            }
+        }
+        item { Gap() }
+        item {
+            Group {
+                LinkRow(
+                    "Wake me at my stop",
+                    if (onTheWayTo != null) "On the way to $onTheWayTo" else "Tells you before your bus or train stop",
+                    R.drawable.ic_place, onClick = actions.openStops,
                 )
             }
         }

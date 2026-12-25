@@ -42,6 +42,14 @@ import com.mybuds.ui.MybudsTheme
 import com.mybuds.ui.PermissionScreen
 import com.mybuds.ui.Side
 import com.mybuds.ui.SoundScreen
+import com.mybuds.ui.StopActions
+import com.mybuds.ui.StopsScreen
+import com.mybuds.trip.Places
+import com.mybuds.trip.Stop
+import com.mybuds.trip.StopAlert
+import com.mybuds.trip.TripService
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.mybuds.ui.Tab
 import com.mybuds.ui.TestScreen
 import com.mybuds.ui.TestScreenActions
@@ -49,10 +57,22 @@ import com.mybuds.ui.TouchScreen
 
 class MainActivity : ComponentActivity() {
     private val model get() = hub
+    private val places by lazy { Places(this) }
+
+    /** Text another app has shared here, until the stops page takes it. */
+    private var shared by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        shared = sharedText(intent)
+    }
+
+    private fun sharedText(intent: Intent) = intent.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) shared = sharedText(intent)
         setContent {
             var finish by remember { mutableStateOf(look.savedFinish()) }
             MybudsTheme(finish = finish) {
@@ -66,6 +86,23 @@ class MainActivity : ComponentActivity() {
                 // The mode switching works either way, but low battery warnings need this.
                 val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                     notificationsOn = notificationsOn()
+                }
+                var locationOn by remember { mutableStateOf(places.locationOn()) }
+                var trying by remember { mutableStateOf(false) }
+                var needsPrecise by remember { mutableStateOf(false) }
+                var afterLocation by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+                val scope = rememberCoroutineScope()
+                val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                    val may = places.mayLocate()
+                    needsPrecise = !may
+                    afterLocation?.invoke(may)
+                    afterLocation = null
+                }
+                /** Runs [then] with whether the precise position may be used, asking first if needed. */
+                fun withLocation(then: (Boolean) -> Unit) {
+                    if (places.mayLocate()) return then(true)
+                    afterLocation = then
+                    askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 }
                 val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                     allowed = hasPermissions()
@@ -85,10 +122,16 @@ class MainActivity : ComponentActivity() {
                     unrestricted = isUnrestricted()
                     mediaAccess = MediaApps.hasAccess(this@MainActivity)
                     notificationsOn = notificationsOn()
+                    locationOn = places.locationOn()
+                    if (places.mayLocate()) needsPrecise = false
+                    TripService.resume(this@MainActivity)
                     onPauseOrDispose { }
                 }
 
                 val state by model.state.collectAsStateWithLifecycle()
+                val stops by model.trips.stops.collectAsStateWithLifecycle()
+                val trip by model.trips.trip.collectAsStateWithLifecycle()
+                LaunchedEffect(shared) { if (shared != null) page = Page.STOPS }
                 val buds = model.session
                 LaunchedEffect(page) { buds.forgetFailure() }
                 val budsActions = remember {
@@ -152,6 +195,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 openApps = { page = Page.APPS },
                                 openAppSounds = { page = Page.APP_SOUNDS },
+                                openStops = { page = Page.STOPS },
                                 openAppSettings = ::openAppSettings,
                                 openNotificationSettings = {
                                     open(
@@ -160,6 +204,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                 },
                             ),
+                            onTheWayTo = trip?.stop?.name,
                         )
                         Page.SOUND -> SoundScreen(state.buds, budsActions, buds::readSound)
                         Page.TOUCH -> TouchScreen(state.buds, side, { side = it }, budsActions, buds::readTouch)
@@ -183,6 +228,53 @@ class MainActivity : ComponentActivity() {
                             openAppSettings = ::openAppSettings,
                             readSound = buds::readSound,
                             back = back,
+                        )
+                        Page.STOPS -> StopsScreen(
+                            stops, trip, unrestricted, locationOn, trying, shared,
+                            StopActions(
+                                back = back,
+                                start = { stop ->
+                                    withLocation { may ->
+                                        if (may) TripService.start(this@MainActivity, stop)
+                                        if (may && !notificationsOn) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                },
+                                end = { TripService.end(this@MainActivity) },
+                                save = {
+                                    model.trips.save(it)
+                                    // A new distance counts at once.
+                                    if (trip?.stop?.id == it.id) TripService.start(this@MainActivity, it)
+                                },
+                                delete = {
+                                    if (trip?.stop?.id == it.id) TripService.end(this@MainActivity)
+                                    model.trips.delete(it)
+                                },
+                                here = { onResult ->
+                                    withLocation { may -> if (may) scope.launch { onResult(places.here()) } else onResult(null) }
+                                },
+                                find = places::find,
+                                showOnMap = ::showOnMap,
+                                tryAlert = {
+                                    trying = true
+                                    scope.launch {
+                                        val alert = StopAlert(this@MainActivity)
+                                        try {
+                                            alert.pauseMedia()
+                                            val opening = launch { alert.openUpBuds() }
+                                            alert.say("Your stop is close. This is a test.")
+                                            alert.finish()
+                                            opening.join()
+                                        } finally {
+                                            alert.close()
+                                            trying = false
+                                        }
+                                    }
+                                },
+                                openAppSettings = ::openAppSettings,
+                                openLocationSettings = { open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+                                sharedDone = { shared = null },
+                            ),
+                            needsPrecise,
                         )
                         Page.DUAL -> DualConnectionScreen(state.buds, budsActions, buds::readConnections, back)
                         Page.FIND -> FindScreen(state.buds, budsActions, back)
@@ -240,6 +332,11 @@ class MainActivity : ComponentActivity() {
     private fun openAppSettings() =
         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
+    private fun showOnMap(stop: Stop) {
+        val at = "${stop.spot.latitude},${stop.spot.longitude}"
+        open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=$at(${Uri.encode(stop.name.ifBlank { "Your stop" })})")))
+    }
+
     private fun shareLog(lines: List<String>) {
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
@@ -265,9 +362,9 @@ class MainActivity : ComponentActivity() {
     /** Every page. One without a [tab] is opened from another page, and Back returns there. */
     private enum class Page(val tab: Tab? = null) {
         BUDS(Tab.BUDS), AUTOMATIONS(Tab.AUTOMATIONS), SOUND(Tab.SOUND), TOUCH(Tab.TOUCH),
-        APPS, APP_SOUNDS, DUAL, FIND, DIAGNOSTICS;
+        APPS, APP_SOUNDS, STOPS, DUAL, FIND, DIAGNOSTICS;
 
-        val from: Page get() = if (this == APPS || this == APP_SOUNDS) AUTOMATIONS else BUDS
+        val from: Page get() = if (this == APPS || this == APP_SOUNDS || this == STOPS) AUTOMATIONS else BUDS
     }
 
     private companion object {

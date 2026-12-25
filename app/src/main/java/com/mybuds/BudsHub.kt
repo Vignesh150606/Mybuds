@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
+import com.mybuds.trip.Trips
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -69,6 +70,7 @@ class BudsHub(private val app: Context) {
     private val local = MutableStateFlow(ScreenState(apps = loadApps()))
     private val _rule = MutableStateFlow(loadRule())
     val session = BudsSession(scope, ::log)
+    val trips = Trips(prefs)
     val startingVolume = StartingVolume(app.getSystemService(AudioManager::class.java), ::log)
     val speakerGuard = SpeakerGuard(app.getSystemService(AudioManager::class.java), ::log)
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")

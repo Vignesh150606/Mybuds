@@ -7,7 +7,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
@@ -36,6 +35,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
+import com.mybuds.trip.Spot
+import com.mybuds.trip.Stop
+import androidx.compose.ui.test.assertIsNotEnabled
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -99,6 +101,15 @@ class AppTest {
         compose.waitForIdle()
         compose.onNodeWithText("When an app plays").assertExists()
         compose.onAllNodesWithText("Sound for each app").assertCountEquals(0)
+    }
+
+    @Test fun `a saved stop is ready to start from automations`() {
+        app.hub.trips.save(Stop(1, "Home", Spot(12.0, 80.0)))
+        tap("Automations")
+        scrollTo("Wake me at my stop")
+        tap("Wake me at my stop")
+        compose.onNodeWithText("Tells you 1 km before").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Start trip to Home").assertIsDisplayed()
     }
 
     @Test fun `the noise mode moves once the buds accept it`() {

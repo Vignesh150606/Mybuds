@@ -20,6 +20,7 @@ Automations:
 - **Sound for each app:** its own equaliser when an app starts playing
 - **Low battery warning:** at 10, 20 or 30%, or when about 30 minutes are left
 - **Time left:** learned from how fast your own buds drain
+- **Wake me at my stop:** follows a trip to a saved bus or train stop, and speaks, vibrates and switches to transparency at the distance you set
 - **Quick settings tile:** turns pause to transparency on and off
 
 Settings kept on the buds, the ones HeyMelody offers for this model:
@@ -43,6 +44,7 @@ Mybuds and HeyMelody can't both be connected to the buds' controls at once.
 ## How the automation works
 
 - Android tells the app when any media player starts or stops, and when a call is active. Neither needs a permission.
+- Location is only used while a trip to a stop is running. Stops stay on the phone and never go in the log. Android looks up places by name, so the app has no internet permission.
 - Notification access is optional and used only for Choose apps, because Android won't name the playing app without it.
   The app doesn't read notifications.
 - Pauses and calls are separate reasons to be in transparency. The buds go back only when none is left.
