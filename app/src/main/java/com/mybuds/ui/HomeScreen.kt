@@ -127,7 +127,7 @@ private fun summary(rule: RuleSettings): String {
     val on = listOfNotNull(
         "pauses".takeIf { rule.switchOnPause },
         "calls".takeIf { rule.duringCalls },
-        "connecting".takeIf { rule.modeOnConnect != null },
+        "connecting".takeIf { rule.modeOnConnect != null || rule.safeVolume },
         "app sounds".takeIf { rule.appSounds.isNotEmpty() || rule.otherAppsSound != null },
         "low battery".takeIf { rule.lowBatteryPercent > 0 },
     )

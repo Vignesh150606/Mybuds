@@ -235,7 +235,7 @@ private fun Fader(pitch: String, level: Int, range: IntRange, enabled: Boolean, 
                 val placed = slider.measure(Constraints.fixed(space.maxHeight, space.maxWidth))
                 layout(space.maxWidth, space.maxHeight) { placed.place(-placed.width, 0) }
             },
-        onChange, onDone,
+        onChange, onDone = onDone,
     )
 }
 
@@ -255,7 +255,7 @@ private fun BassSlider(bass: BassLevel, failed: Boolean, setBass: (BassLevel) ->
 
 /** Reports every step while dragging, and once more when let go, so the buds get one change and not dozens. */
 @Composable
-private fun LevelSlider(
+internal fun LevelSlider(
     label: String,
     value: String,
     level: Int,
@@ -263,6 +263,7 @@ private fun LevelSlider(
     enabled: Boolean,
     modifier: Modifier,
     onChange: (Int) -> Unit,
+    step: Int = 1,
     onDone: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -275,7 +276,7 @@ private fun LevelSlider(
         },
         enabled = enabled,
         valueRange = range.first.toFloat()..range.last.toFloat(),
-        steps = range.last - range.first - 1,
+        steps = (range.last - range.first) / step - 1,
         onValueChangeFinished = onDone,
         colors = SliderDefaults.colors(
             activeTickColor = Color.Transparent,

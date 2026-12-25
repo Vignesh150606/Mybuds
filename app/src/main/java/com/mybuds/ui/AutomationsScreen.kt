@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mybuds.R
 import com.mybuds.automation.RuleSettings
+import com.mybuds.automation.StartingVolume
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -85,6 +87,12 @@ fun AutomationsScreen(rule: RuleSettings, unrestricted: Boolean, notificationsOn
                     "Start in " + START_MODES.first { it.first == rule.modeOnConnect }.second.replaceFirst("The", "the"),
                     R.drawable.ic_connect,
                 ) { choosingStart = true }
+                SafeVolume(rule, actions)
+            }
+        }
+        item { Gap() }
+        item {
+            Group {
                 val count = rule.appSounds.size
                 LinkRow(
                     "When an app plays",
@@ -167,6 +175,26 @@ private fun PauseTimeline(delayMs: Long, goesBack: Boolean) {
         Row(Modifier.fillMaxWidth()) {
             listOf("Playing", "Paused", "Playing").forEach {
                 Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SafeVolume(rule: RuleSettings, actions: AutomationActions) {
+    SwitchRow(
+        "Safe starting volume", "Turns music down each time they connect. Never turns it up.",
+        rule.safeVolume, R.drawable.ic_volume,
+    ) { actions.updateRule(rule.copy(safeVolume = it)) }
+    AnimatedVisibility(rule.safeVolume) {
+        var percent by remember(rule.safeVolumePercent) { mutableIntStateOf(rule.safeVolumePercent) }
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+            Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.SpaceBetween) {
+                Text("Start at", style = MaterialTheme.typography.bodyLarge)
+                Text("$percent%", style = MaterialTheme.typography.titleMedium)
+            }
+            LevelSlider("Start at", "$percent%", percent, StartingVolume.PERCENTS, true, Modifier.fillMaxWidth(), { percent = it }, step = 5) {
+                actions.updateRule(rule.copy(safeVolumePercent = percent))
             }
         }
     }

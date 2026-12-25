@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import com.mybuds.automation.RuleSettings
+import com.mybuds.automation.StartingVolume
 import com.mybuds.link.BudsLink
 import com.mybuds.link.BudsUuids
 import com.mybuds.link.GattLink
@@ -57,6 +58,7 @@ class BudsHub(private val app: Context) {
     private val local = MutableStateFlow(ScreenState(apps = loadApps()))
     private val _rule = MutableStateFlow(loadRule())
     val session = BudsSession(scope, ::log)
+    val startingVolume = StartingVolume(app.getSystemService(AudioManager::class.java), ::log)
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
     private var paired: List<BluetoothDevice> = emptyList()
 
@@ -193,6 +195,8 @@ class BudsHub(private val app: Context) {
             putInt(KEY_CONNECT_MODE, rule.modeOnConnect ?: NONE)
             putStringSet(KEY_APP_SOUNDS, rule.appSounds.mapTo(HashSet()) { "${it.key}=${it.value}" })
             putInt(KEY_OTHER_SOUND, rule.otherAppsSound ?: NONE)
+            putBoolean(KEY_SAFE_VOLUME, rule.safeVolume)
+            putInt(KEY_SAFE_PERCENT, rule.safeVolumePercent)
         }
         _rule.value = rule
     }
@@ -210,6 +214,8 @@ class BudsHub(private val app: Context) {
             prefs.getStringSet(KEY_APP_SOUNDS, emptySet()).orEmpty()
                 .associate { it.substringBefore('=') to it.substringAfter('=').toInt() },
             getOptional(KEY_OTHER_SOUND),
+            prefs.getBoolean(KEY_SAFE_VOLUME, defaults.safeVolume),
+            prefs.getInt(KEY_SAFE_PERCENT, defaults.safeVolumePercent),
         )
     }
 
@@ -237,6 +243,8 @@ class BudsHub(private val app: Context) {
         const val KEY_CONNECT_MODE = "mode_on_connect"
         const val KEY_APP_SOUNDS = "app_sounds"
         const val KEY_OTHER_SOUND = "other_apps_sound"
+        const val KEY_SAFE_VOLUME = "safe_volume"
+        const val KEY_SAFE_PERCENT = "safe_volume_percent"
         const val KEY_RESTORE = "mode_to_restore"
         const val KEY_APPS = "media_apps"
     }

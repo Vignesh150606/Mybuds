@@ -20,11 +20,14 @@ data class RuleSettings(
     /** Equaliser numbers by package, then the one for every other app. Null leaves it as it is. */
     val appSounds: Map<String, Int> = emptyMap(),
     val otherAppsSound: Int? = null,
+    /** Turn media down to this percentage each time the buds connect. */
+    val safeVolume: Boolean = false,
+    val safeVolumePercent: Int = 40,
 ) {
     /** Whether anything needs the background service. */
     val anyOn
         get() = switchOnPause || duringCalls || lowBatteryPercent > 0 || modeOnConnect != null ||
-            appSounds.isNotEmpty() || otherAppsSound != null
+            appSounds.isNotEmpty() || otherAppsSound != null || safeVolume
 
     fun soundFor(app: String) = appSounds[app] ?: otherAppsSound
 }

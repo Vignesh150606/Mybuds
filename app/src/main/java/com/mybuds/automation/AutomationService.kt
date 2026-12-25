@@ -47,6 +47,7 @@ class AutomationService : Service() {
     private var soundSetFor: String? = null
     private var startingModeDue = false
     private var settling: Job? = null
+    private var turningDown: Job? = null
     private var retries = 0
     private var started = false
 
@@ -66,6 +67,12 @@ class AutomationService : Service() {
         mediaApps.start()
         if (intent?.getBooleanExtra(BUDS_JUST_CONNECTED, false) == true) {
             startingModeDue = true
+            // Doesn't need the control connection, so it can act before the music starts.
+            if (hub.rule.value.safeVolume && turningDown?.isActive != true) {
+                turningDown = scope.launch {
+                    awake(StartingVolume.AWAKE_MS) { hub.startingVolume.apply(hub.rule.value.safeVolumePercent) }
+                }
+            }
             // The phone is still setting up sound at this point and often refuses a second connection.
             // It can also report the same connection twice, and two attempts at once break each other.
             settling?.cancel()
@@ -175,6 +182,7 @@ class AutomationService : Service() {
             }
             is Connection.Failed -> {
                 rule.onDisconnected()
+                hub.startingVolume.onLinkLost()
                 val wait = RETRY_DELAYS_MS.getOrNull(retries)
                 if (wait != null) {
                     retries++

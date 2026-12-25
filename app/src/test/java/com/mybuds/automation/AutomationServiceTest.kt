@@ -294,12 +294,76 @@ class AutomationServiceTest {
     }
 
     @Test fun `automation settings are kept`() {
-        val rule = RuleSettings(modeOnConnect = OFF_MODE, appSounds = mapOf("a.b" to 5, "c" to 7), otherAppsSound = 0)
+        val rule = RuleSettings(modeOnConnect = OFF_MODE, appSounds = mapOf("a.b" to 5, "c" to 7), otherAppsSound = 0, safeVolume = true, safeVolumePercent = 25)
         app.hub.updateRule(rule)
         assertEquals(rule, BudsHub(app).rule.value)
         assertTrue(rule.anyOn)
         app.hub.updateRule(RuleSettings())
         assertEquals(RuleSettings(), BudsHub(app).rule.value)
+    }
+
+    private val audio get() = app.getSystemService(AudioManager::class.java)
+    private var volume
+        get() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        set(value) = audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
+    private val safe = RuleSettings(safeVolume = true)
+
+    @Test fun `turns the volume down once sound goes to the buds`() {
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val limit = StartingVolume.limitFor(40, max)
+        var onBuds = false
+        app.hub.startingVolume.onBuds = { onBuds }
+        volume = max
+        withService(FakeBuds("good"), rule = safe, intent = justConnected()) { service ->
+            // Until then this is the phone's own speaker.
+            assertEquals(max, volume)
+            onBuds = true
+            pass(seconds = 1)
+            assertEquals(limit, volume)
+
+            // The phone brings the old one back while it settles.
+            volume = max
+            pass(seconds = 1)
+            assertEquals(limit, volume)
+
+            // A change by hand stays, also when the phone reports the same connection again.
+            volume = max - 1
+            pass(seconds = 10)
+            service.onStartCommand(justConnected(), 0, 2)
+            pass(seconds = 10)
+            assertEquals(max - 1, volume)
+
+            // A new connection starts low again.
+            onBuds = false
+            service.onStartCommand(justConnected(), 0, 3)
+            pass(seconds = 1)
+            onBuds = true
+            pass(seconds = 1)
+            assertEquals(limit, volume)
+        }
+    }
+
+    @Test fun `never turns the volume up, and works when the buds don't answer`() {
+        app.hub.startingVolume.onBuds = { true }
+        volume = 1
+        withService(rule = safe, intent = justConnected()) {
+            pass(seconds = 10)
+            assertEquals(1, volume)
+        }
+    }
+
+    @Test fun `leaves the volume alone when it is off or only the app was opened`() {
+        app.hub.startingVolume.onBuds = { true }
+        volume = 10
+        withService(FakeBuds("good"), intent = justConnected()) { pass(seconds = 10) }
+        withService(FakeBuds("good"), rule = safe) { pass(seconds = 10) }
+        assertEquals(10, volume)
+    }
+
+    @Test fun `the starting volume is rounded down but never silent`() {
+        assertEquals(6, StartingVolume.limitFor(40, 16))
+        assertEquals(64, StartingVolume.limitFor(40, 160))
+        assertEquals(1, StartingVolume.limitFor(10, 5))
     }
 
     private fun justConnected(): Intent {

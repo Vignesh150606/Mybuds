@@ -125,9 +125,9 @@ class HomeScreenshotTest : ScreenshotTest() {
     @Test @Config(qualifiers = "w411dp-h1400dp-xhdpi") fun automations() = shoot("automations") { Automations(on, false, false) }
     @Test fun automationsOff() = shoot("automations-off") { Automations(RuleSettings()) }
     @Test @Config(qualifiers = "w411dp-h1100dp-xhdpi") fun automationsDark() = shoot("automations-dark", dark = true) {
-        Automations(on.copy(pauseDelayMs = 10_000, restoreOnResume = false, modeOnConnect = 4))
+        Automations(on.copy(pauseDelayMs = 10_000, restoreOnResume = false, modeOnConnect = 4, safeVolume = true))
     }
-    @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1700dp-xhdpi") fun automationsLargeText() = shoot("automations-large-text") { Automations(on) }
+    @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1700dp-xhdpi") fun automationsLargeText() = shoot("automations-large-text") { Automations(on.copy(safeVolume = true)) }
 }
 
 class SettingsScreenshotTest : ScreenshotTest() {
