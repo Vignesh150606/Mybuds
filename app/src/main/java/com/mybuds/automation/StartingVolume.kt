@@ -1,7 +1,5 @@
 package com.mybuds.automation
 
-import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -13,12 +11,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class StartingVolume(private val audio: AudioManager, private val log: (String) -> Unit) {
     /** Replaced in tests, which have no Bluetooth. */
-    internal var onBuds: () -> Boolean = {
-        val media = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
-        audio.getAudioDevicesForAttributes(media).any {
-            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-        }
-    }
+    internal var onBuds: () -> Boolean = { audio.mediaOutputs().any(::isBluetooth) }
 
     /** The phone can report one connection several times, so this lasts until sound leaves the buds. */
     private var done = false
@@ -49,14 +42,7 @@ class StartingVolume(private val audio: AudioManager, private val log: (String) 
         }
     }
 
-    private fun set(volume: Int) {
-        try {
-            audio.setStreamVolume(STREAM, volume, 0)
-        } catch (e: SecurityException) {
-            // Do Not Disturb can block this.
-            log("Starting volume refused: ${e.message}")
-        }
-    }
+    private fun set(volume: Int) = audio.setMediaVolume(volume) { log("Starting volume refused: $it") }
 
     companion object {
         /** In steps of 5. */

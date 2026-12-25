@@ -128,6 +128,7 @@ private fun summary(rule: RuleSettings): String {
         "pauses".takeIf { rule.switchOnPause },
         "calls".takeIf { rule.duringCalls },
         "connecting".takeIf { rule.modeOnConnect != null || rule.safeVolume },
+        "disconnecting".takeIf { rule.speakerGuard },
         "app sounds".takeIf { rule.appSounds.isNotEmpty() || rule.otherAppsSound != null },
         "low battery".takeIf { rule.lowBatteryPercent > 0 },
     )

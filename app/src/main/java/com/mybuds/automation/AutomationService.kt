@@ -10,6 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
@@ -48,6 +51,15 @@ class AutomationService : Service() {
     private var startingModeDue = false
     private var settling: Job? = null
     private var turningDown: Job? = null
+    private lateinit var audio: AudioManager
+
+    /** The control connection failed for good, but the buds still play sound and the speaker guard waits for them to leave. */
+    private var onlyGuarding = false
+    private val outputs = object : AudioDeviceCallback() {
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            if (removed.any { it.isBuds(hub.savedAddress) }) onSoundLeftBuds()
+        }
+    }
     private var retries = 0
     private var started = false
 
@@ -67,6 +79,11 @@ class AutomationService : Service() {
         mediaApps.start()
         if (intent?.getBooleanExtra(BUDS_JUST_CONNECTED, false) == true) {
             startingModeDue = true
+            // Only then: our own failed attempts can look like the buds connecting, and would never run out.
+            if (onlyGuarding) {
+                onlyGuarding = false
+                retries = 0
+            }
             // Doesn't need the control connection, so it can act before the music starts.
             if (hub.rule.value.safeVolume && turningDown?.isActive != true) {
                 turningDown = scope.launch {
@@ -152,6 +169,8 @@ class AutomationService : Service() {
         scope.launch {
             hub.buds.map { it.connection }.distinctUntilChanged().collectLatest(::onConnection)
         }
+        audio = getSystemService(AudioManager::class.java)
+        audio.registerAudioDeviceCallback(outputs, null)
         playback.start()
         calls.start()
     }
@@ -193,7 +212,9 @@ class AutomationService : Service() {
                 } else {
                     // The receiver starts this again the next time the buds connect.
                     hub.gaveUpAt = SystemClock.elapsedRealtime()
-                    stopSelf()
+                    onlyGuarding = hub.rule.value.speakerGuard &&
+                        audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.isBuds(hub.savedAddress) }
+                    if (!onlyGuarding) stopSelf()
                 }
             }
             is Connection.Trying -> {
@@ -201,6 +222,14 @@ class AutomationService : Service() {
                 awake(CONNECT_AWAKE_MS) { awaitCancellation() }
             }
             Connection.Idle -> rule.onDisconnected()
+        }
+    }
+
+    private fun onSoundLeftBuds() {
+        hub.startingVolume.onLinkLost()
+        scope.launch {
+            if (hub.rule.value.speakerGuard) awake(GUARD_AWAKE_MS) { hub.speakerGuard.silence() }
+            if (onlyGuarding) stopSelf()
         }
     }
 
@@ -245,6 +274,7 @@ class AutomationService : Service() {
     override fun onDestroy() {
         scope.cancel()
         if (started) {
+            audio.unregisterAudioDeviceCallback(outputs)
             playback.stop()
             calls.stop()
             mediaApps.stop()
@@ -292,6 +322,7 @@ class AutomationService : Service() {
         /** The longest pause delay plus time for the buds to answer. */
         private const val SWITCH_AWAKE_MS = 20_000L
         private const val CONNECT_AWAKE_MS = 60_000L
+        private const val GUARD_AWAKE_MS = 10_000L
         private const val FINISH_MS = 8_000L
         private const val BATTERY_POLL_MS = 5 * 60_000L
         private const val BUDS_JUST_CONNECTED = "buds_just_connected"

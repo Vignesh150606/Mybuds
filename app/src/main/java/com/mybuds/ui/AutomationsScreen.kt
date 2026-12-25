@@ -93,6 +93,15 @@ fun AutomationsScreen(rule: RuleSettings, unrestricted: Boolean, notificationsOn
         item { Gap() }
         item {
             Group {
+                SwitchRow(
+                    "When your buds disconnect", "Turn media on the phone's speaker to zero. Alarms and calls still ring.",
+                    rule.speakerGuard, R.drawable.ic_mute,
+                ) { actions.updateRule(rule.copy(speakerGuard = it)) }
+            }
+        }
+        item { Gap() }
+        item {
+            Group {
                 val count = rule.appSounds.size
                 LinkRow(
                     "When an app plays",

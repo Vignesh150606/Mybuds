@@ -23,11 +23,13 @@ data class RuleSettings(
     /** Turn media down to this percentage each time the buds connect. */
     val safeVolume: Boolean = false,
     val safeVolumePercent: Int = 40,
+    /** Turn media on the phone's speaker to zero when the buds disconnect. */
+    val speakerGuard: Boolean = false,
 ) {
     /** Whether anything needs the background service. */
     val anyOn
         get() = switchOnPause || duringCalls || lowBatteryPercent > 0 || modeOnConnect != null ||
-            appSounds.isNotEmpty() || otherAppsSound != null || safeVolume
+            appSounds.isNotEmpty() || otherAppsSound != null || safeVolume || speakerGuard
 
     fun soundFor(app: String) = appSounds[app] ?: otherAppsSound
 }

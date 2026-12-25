@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.session.MediaController
 import android.media.session.MediaSession
@@ -33,6 +34,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.shadows.AudioDeviceInfoBuilder
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -294,7 +296,7 @@ class AutomationServiceTest {
     }
 
     @Test fun `automation settings are kept`() {
-        val rule = RuleSettings(modeOnConnect = OFF_MODE, appSounds = mapOf("a.b" to 5, "c" to 7), otherAppsSound = 0, safeVolume = true, safeVolumePercent = 25)
+        val rule = RuleSettings(modeOnConnect = OFF_MODE, appSounds = mapOf("a.b" to 5, "c" to 7), otherAppsSound = 0, safeVolume = true, safeVolumePercent = 25, speakerGuard = true)
         app.hub.updateRule(rule)
         assertEquals(rule, BudsHub(app).rule.value)
         assertTrue(rule.anyOn)
@@ -364,6 +366,85 @@ class AutomationServiceTest {
         assertEquals(6, StartingVolume.limitFor(40, 16))
         assertEquals(64, StartingVolume.limitFor(40, 160))
         assertEquals(1, StartingVolume.limitFor(10, 5))
+    }
+
+    private fun output(type: Int) = AudioDeviceInfoBuilder.newBuilder().setType(type).build()
+    private val budsSound = output(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+    private val guarded = RuleSettings(speakerGuard = true)
+
+    /** Plays through the buds, then runs [test] with a way to make that sound move to another output. */
+    private fun soundOnBuds(test: ((Int) -> Unit) -> Unit) {
+        var now = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        app.hub.speakerGuard.outputs = { listOf(now) }
+        shadowOf(audio).addOutputDevice(budsSound, true)
+        volume = 9
+        test { next ->
+            shadowOf(audio).removeOutputDevice(budsSound, true)
+            pass(seconds = 1)
+            // Until the phone has moved the sound, this is still the volume of the buds.
+            assertEquals(9, volume)
+            now = next
+            pass(seconds = 1)
+        }
+    }
+
+    @Test fun `the speaker goes silent when the buds leave, and can be turned up again`() = soundOnBuds { moveTo ->
+        withService(FakeBuds("good"), rule = guarded) {
+            moveTo(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            assertEquals(0, volume)
+            volume = 5
+            pass(seconds = 20)
+            assertEquals(5, volume)
+        }
+    }
+
+    @Test fun `other earphones keep their volume when the buds leave`() = soundOnBuds { moveTo ->
+        withService(FakeBuds("good"), rule = guarded) {
+            moveTo(AudioDeviceInfo.TYPE_WIRED_HEADSET)
+            assertEquals(9, volume)
+        }
+    }
+
+    @Test fun `the speaker is left alone when the guard is off`() = soundOnBuds { moveTo ->
+        withService(FakeBuds("good")) {
+            moveTo(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            assertEquals(9, volume)
+        }
+    }
+
+    @Test fun `the guard outlasts a failed control connection, then stops`() = soundOnBuds { moveTo ->
+        withService(rule = guarded) { service ->
+            pass(seconds = 120)
+            assertFalse(shadowOf(service).isStoppedBySelf)
+            moveTo(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            assertEquals(0, volume)
+            assertTrue(shadowOf(service).isStoppedBySelf)
+        }
+    }
+
+    @Test fun `failed attempts that look like the buds connecting still run out`() {
+        withService(rule = guarded, intent = justConnected()) { service ->
+            var id = 2
+            // Every few seconds, for longer than all the retries take.
+            repeat(20) {
+                pass(seconds = 4)
+                if (!shadowOf(service).isStoppedBySelf) service.onStartCommand(justConnected(), 0, id++)
+            }
+            pass(seconds = 60)
+            assertTrue(shadowOf(service).isStoppedBySelf)
+            assertTrue("$id starts", id < 20)
+        }
+    }
+
+    @Test fun `the buds coming back while only guarding are connected again`() = soundOnBuds { _ ->
+        val fake = FakeBuds("back")
+        withService(rule = guarded) { service ->
+            pass(seconds = 120)
+            app.hub.linksFor = { listOf({ fake.also(opened::add) }) }
+            service.onStartCommand(justConnected(), 0, 2)
+            pass(seconds = 10)
+            assertEquals(1, opened.size)
+        }
     }
 
     private fun justConnected(): Intent {

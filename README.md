@@ -16,6 +16,7 @@ Automations:
 - **Calls:** transparency during calls, then back
 - **Mode on connect:** start in ANC, off or transparency whenever the buds connect
 - **Safe starting volume:** turns media down to your level, 40% at first, each time the buds connect
+- **Speaker guard:** turns media on the phone's speaker to zero when the buds disconnect
 - **Sound for each app:** its own equaliser when an app starts playing
 - **Low battery warning:** at 10, 20 or 30%
 - **Quick settings tile:** turns pause to transparency on and off
