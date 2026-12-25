@@ -2,7 +2,11 @@ package com.mybuds.automation
 
 import com.mybuds.protocol.Battery
 import com.mybuds.protocol.BatteryLevel
+import com.mybuds.protocol.OFF_MODE
 import kotlin.math.roundToInt
+
+/** [timed] is false while it is only a first guess from OnePlus's figures. */
+data class TimeLeft(val minutes: Int, val timed: Boolean)
 
 /** The level of the bud that will run out first, and which buds that was chosen from. */
 data class LowestBud(val percent: Int, val left: Boolean, val right: Boolean) {
@@ -60,8 +64,14 @@ class BatteryClock(
         msPerPercent = (msPerPercent?.let { it * (1 - NEW_WEIGHT) + measured * NEW_WEIGHT } ?: measured).also(save)
     }
 
-    fun minutesLeft(now: Long): Int? {
-        val rate = msPerPercent ?: return null
+    /** What to show. Until these buds have been timed it goes by what OnePlus says for the noise mode in use. */
+    fun timeLeft(now: Long, mode: Int?): TimeLeft? {
+        val timed = msPerPercent
+        return minutesLeft(now, timed ?: ratedFor(mode))?.let { TimeLeft(it, timed != null) }
+    }
+
+    fun minutesLeft(now: Long, rate: Double? = msPerPercent): Int? {
+        if (rate == null) return null
         val level = level?.percent ?: return null
         if (lostAt != null) return null
         // Without the drop, assume the middle of the step.
@@ -77,6 +87,9 @@ class BatteryClock(
         /** Long enough for a dropped link, too short to charge much. */
         private const val SHORT_GAP_MS = 2 * 60_000L
         private const val NEW_WEIGHT = 0.3
+
+        /** OnePlus's figures for the Nord Buds 3: 12 hours, or 8 with ANC. It gives none for transparency, which also keeps the microphones on. */
+        private fun ratedFor(mode: Int?) = (if (mode == OFF_MODE) 12 else 8) * 60 * MINUTE_MS / 100
         /** A full charge lasting between 1 and 25 hours. Anything else is a bad reading. */
         private val POSSIBLE = 36_000.0..900_000.0
 

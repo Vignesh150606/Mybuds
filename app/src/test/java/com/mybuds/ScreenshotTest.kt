@@ -28,6 +28,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.mybuds.automation.TimeLeft
+import com.mybuds.room.RoomSettings
+import com.mybuds.room.RoomState
+import com.mybuds.ui.RoomActions
+import com.mybuds.ui.RoomScreen
 import com.mybuds.ui.StopActions
 import com.mybuds.ui.StopsScreen
 import com.mybuds.ui.AppFrame
@@ -108,7 +113,7 @@ class HomeScreenshotTest : ScreenshotTest() {
     @Test @Config(qualifiers = "w411dp-h1100dp-xhdpi") fun homeWholePage() = shoot("home-whole-page") {
         Home(ready.copy(rule = on, buds = ready.buds.copy(refusedMode = 4)))
     }
-    @Test fun homeAnc() = shoot("home-anc") { Home(inMode(1)) }
+    @Test fun homeAnc() = shoot("home-anc") { Home(inMode(1).copy(timeLeft = TimeLeft(290, false))) }
     @Test fun homeAncDark() = shoot("home-anc-dark", dark = true) { Home(inMode(1)) }
     @Test fun homeOff() = shoot("home-off", finish = Finish.WHITE) { Home(inMode(2)) }
     @Test fun homeTransparency() = shoot("home-transparency", finish = Finish.BLUE) { Home(inMode(4)) }
@@ -120,13 +125,13 @@ class HomeScreenshotTest : ScreenshotTest() {
     }
     @Test fun homeLongName() = shoot("home-long-name", dark = true) {
         val named = PairedDevice("1", "Somebody's OnePlus Nord Buds 3")
-        Home(ready.copy(selected = named, minutesLeft = 200, buds = ready.buds.copy(battery = Battery(BatteryLevel(100, false), BatteryLevel(100, false), BatteryLevel(0, false)))))
+        Home(ready.copy(selected = named, minutesLeft = 200, timeLeft = TimeLeft(200, true), buds = ready.buds.copy(battery = Battery(BatteryLevel(100, false), BatteryLevel(100, false), BatteryLevel(0, false)))))
     }
     @Test fun homePicker() = shoot("home-picker") {
         Home(ScreenState(devices = listOf(buds, PairedDevice("2", "Car audio"))))
     }
 
-    @Test @Config(fontScale = 1.5f) fun homeLargeText() = shoot("home-large-text") { Home(inMode(1)) }
+    @Test @Config(fontScale = 1.5f) fun homeLargeText() = shoot("home-large-text") { Home(inMode(1).copy(timeLeft = TimeLeft(290, false))) }
     @Test @Config(fontScale = 1.5f) fun homeFailedLargeText() = shoot("home-failed-large-text") {
         Home(ready.copy(rule = on, buds = BudsState(Connection.Failed(Failure.REFUSED))))
     }
@@ -188,6 +193,18 @@ class SettingsScreenshotTest : ScreenshotTest() {
         Sound(set.copy(changeFailed = true))
     }
     @Test @Config(qualifiers = "w411dp-h1100dp-xhdpi") fun touch() = shoot("touch-left") { Touch(set, Side.LEFT) }
+    private val tapped = set.copy(settings = settings.copy(touch = settings.touch!!.map { if (it.gesture == Gesture.TRIPLE_TAP) it.copy(action = TouchAction.ASSISTANT) else it }))
+    @Test @Config(qualifiers = "w411dp-h1150dp-xhdpi") fun touchShortcut() = shoot("touch-shortcut") {
+        AppFrame(Tab.TOUCH, { it }, true, {}) { TouchScreen(tapped, Side.LEFT, {}, BudsActions(), {}, room = RoomSettings(tapShortcut = true)) }
+    }
+    @Test @Config(qualifiers = "w411dp-h1000dp-xhdpi") fun room() = shoot("room") { RoomScreen(set, RoomSettings(), RoomState(), false, RoomActions()) }
+    @Test @Config(qualifiers = "w411dp-h1100dp-xhdpi") fun roomOn() = shoot("room-on-dark", dark = true) {
+        RoomScreen(tapped, RoomSettings(tapShortcut = true), RoomState(listening = true), false, RoomActions())
+    }
+    @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1700dp-xhdpi") fun roomLargeText() = shoot("room-large-text") {
+        RoomScreen(tapped, RoomSettings(tapShortcut = true, stopAfterMinutes = 120), RoomState(problem = "Your buds disconnected."), true, RoomActions())
+    }
+    @Test fun roomNoBuds() = shoot("room-no-buds") { RoomScreen(BudsState(), RoomSettings(), RoomState(problem = "Connect your buds first."), false, RoomActions()) }
     @Test fun touchRight() = shoot("touch-right-dark", dark = true, finish = Finish.WHITE) { Touch(set, Side.RIGHT) }
     @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1300dp-xhdpi") fun touchLargeText() = shoot("touch-large-text") { Touch(set, Side.LEFT) }
     @Test fun gesture() = shoot("gesture-sheet") { Surface { GestureChoices(Side.RIGHT, Gesture.DOUBLE_TAP, TouchAction.NEXT) } }

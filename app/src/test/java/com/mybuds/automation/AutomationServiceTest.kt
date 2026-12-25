@@ -21,6 +21,7 @@ import com.mybuds.FakeBuds
 import com.mybuds.MainActivity
 import com.mybuds.MybudsApp
 import com.mybuds.protocol.ANC_MODE
+import com.mybuds.room.RoomState
 import com.mybuds.protocol.Command
 import com.mybuds.protocol.OFF_MODE
 import com.mybuds.protocol.TRANSPARENCY_MODE
@@ -80,6 +81,18 @@ class AutomationServiceTest {
             media(playing = true)
             pass(seconds = 5)
             assertEquals(ANC_MODE, fake.mode)
+        }
+    }
+
+    @Test fun `music stopped by Room Listener doesn't let the room in`() {
+        val fake = FakeBuds("good").apply { mode = ANC_MODE }
+        withService(fake) {
+            media(playing = true)
+            app.hub.room.show(RoomState(listening = true))
+            media(playing = false)
+            pass(seconds = 5)
+            assertEquals(ANC_MODE, fake.mode)
+            app.hub.room.show(RoomState())
         }
     }
 

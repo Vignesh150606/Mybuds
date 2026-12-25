@@ -39,6 +39,7 @@ import com.mybuds.protocol.Gesture
 import com.mybuds.protocol.SwitchId
 import com.mybuds.protocol.TouchAction
 import com.mybuds.protocol.TouchControl
+import com.mybuds.room.RoomSettings
 
 private val ACTION_NAMES = mapOf(
     TouchAction.NONE to "Nothing",
@@ -77,16 +78,18 @@ private val SHAPES = mapOf(
 )
 
 @Composable
-fun TouchScreen(buds: BudsState, side: Side, showSide: (Side) -> Unit, actions: BudsActions, read: () -> Unit, back: (() -> Unit)? = null) {
+fun TouchScreen(buds: BudsState, side: Side, showSide: (Side) -> Unit, actions: BudsActions, read: () -> Unit, back: (() -> Unit)? = null, room: RoomSettings = RoomSettings(), setRoomTap: (Boolean) -> Unit = {}) {
     var changing by rememberSaveable { mutableStateOf<Int?>(null) }
     var changingHold by rememberSaveable { mutableStateOf(false) }
     val settings = buds.settings
+    // The buds only know it as the voice assistant, but Mybuds is what answers.
+    val names = if (room.tapShortcut) ACTION_NAMES + (TouchAction.ASSISTANT to "Room Listener") else ACTION_NAMES
     val controls = settings.touch.orEmpty().filter { it.bud == side.bud }.associateBy { it.gesture }
 
     controls[changing]?.let { control ->
         val (title, choices) = GESTURES.getValue(control.gesture)
         ChoiceSheet(
-            title, choices.map { it to ACTION_NAMES.getValue(it) }, control.action, { changing = null },
+            title, choices.map { it to names.getValue(it) }, control.action, { changing = null },
             { GestureArt(side, control.gesture) },
         ) { actions.setTouch(control.copy(action = it)) }
     }
@@ -104,12 +107,16 @@ fun TouchScreen(buds: BudsState, side: Side, showSide: (Side) -> Unit, actions: 
                         val action = controls.getValue(gesture).action
                         LinkRow(
                             about.first,
-                            ACTION_NAMES[action] ?: "Something Mybuds doesn't know (%02X)".format(action),
+                            names[action] ?: "Something Mybuds doesn't know (%02X)".format(action),
                             leading = { GestureMark(SHAPES.getValue(gesture), LocalSides.current.of(side)) },
                         ) { changing = gesture }
                     }
                 }
             }
+        }
+        if (settings.touch != null) {
+            item { SectionTitle("Shortcut") }
+            item { Group { TapShortcutRow(buds, room, setRoomTap) } }
         }
         val photos = settings.switches[SwitchId.TAP_FOR_PHOTO]
         if (settings.holdModes != null || photos != null) {
@@ -117,8 +124,8 @@ fun TouchScreen(buds: BudsState, side: Side, showSide: (Side) -> Unit, actions: 
             item {
                 Group {
                     if (settings.holdModes != null) {
-                        val names = NOISE_MODES.filter { settings.holdModes and it.first != 0 }.joinToString { it.second }
-                        LinkRow("Touch and hold", "Goes through $names", R.drawable.ic_touch) { changingHold = true }
+                        val modes = NOISE_MODES.filter { settings.holdModes and it.first != 0 }.joinToString { it.second }
+                        LinkRow("Touch and hold", "Goes through $modes", R.drawable.ic_touch) { changingHold = true }
                     }
                     if (photos != null) {
                         SwitchRow("Take photos with a double tap", "Works while the camera is open", photos, R.drawable.ic_camera) {

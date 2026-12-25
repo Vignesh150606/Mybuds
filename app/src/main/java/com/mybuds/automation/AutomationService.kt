@@ -122,6 +122,8 @@ class AutomationService : Service() {
                 hub.setMode(code)
             },
             ignorePause = {
+                // Room Listener stopped the music, and wants the room kept out.
+                hub.room.state.value.listening ||
                 (lastApp in hub.rule.value.ignoredApps).also { if (it) hub.log("Automation: ignored a pause from an app you excluded") }
             },
             savedMode = hub.modeToRestore,

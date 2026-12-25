@@ -12,6 +12,7 @@ import android.os.Build
 import android.util.Log
 import android.os.SystemClock
 import com.mybuds.automation.BatteryClock
+import com.mybuds.automation.TimeLeft
 import com.mybuds.automation.RuleSettings
 import com.mybuds.automation.SpeakerGuard
 import com.mybuds.automation.StartingVolume
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
+import com.mybuds.room.Room
 import com.mybuds.trip.Trips
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,7 +59,9 @@ data class ScreenState(
     /** Apps seen playing media. Filled only if the user allows it. */
     val apps: List<MediaApp> = emptyList(),
     /** Null while it is still being learned, or the buds are away. */
+    /** Known only once these buds have been timed. */
     val minutesLeft: Int? = null,
+    val timeLeft: TimeLeft? = null,
 ) {
     val battery: Battery? get() = buds.battery
 }
@@ -71,6 +75,7 @@ class BudsHub(private val app: Context) {
     private val _rule = MutableStateFlow(loadRule())
     val session = BudsSession(scope, ::log)
     val trips = Trips(prefs)
+    val room = Room(prefs)
     val startingVolume = StartingVolume(app.getSystemService(AudioManager::class.java), ::log)
     val speakerGuard = SpeakerGuard(app.getSystemService(AudioManager::class.java), ::log)
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
@@ -82,10 +87,11 @@ class BudsHub(private val app: Context) {
 
     private val _minutesLeft = MutableStateFlow<Int?>(null)
     val minutesLeft: StateFlow<Int?> = _minutesLeft
+    private val timeLeft = MutableStateFlow<TimeLeft?>(null)
 
     val state: StateFlow<ScreenState> =
-        combine(local, buds, rule, minutesLeft) { screen, buds, rule, left ->
-            screen.copy(buds = buds, rule = rule, minutesLeft = left)
+        combine(local, buds, rule, minutesLeft, timeLeft) { screen, buds, rule, left, shown ->
+            screen.copy(buds = buds, rule = rule, minutesLeft = left, timeLeft = shown)
         }
         .stateIn(scope, SharingStarted.Eagerly, ScreenState(rule = rule.value))
 
@@ -107,12 +113,13 @@ class BudsHub(private val app: Context) {
 
     init {
         scope.launch {
-            buds.map { BatteryClock.lowest(it.battery) }.distinctUntilChanged().collectLatest { reading ->
+            buds.map { BatteryClock.lowest(it.battery) to it.reportedMode }.distinctUntilChanged().collectLatest { (reading, mode) ->
                 batteryClock.onReading(reading, SystemClock.elapsedRealtime())
                 while (true) {
                     _minutesLeft.value = batteryClock.minutesLeft(SystemClock.elapsedRealtime())
+                    timeLeft.value = batteryClock.timeLeft(SystemClock.elapsedRealtime(), mode)
                     // Nothing to count down until the next reading.
-                    if (_minutesLeft.value == null) break
+                    if (timeLeft.value == null) break
                     delay(MINUTE_MS)
                 }
             }

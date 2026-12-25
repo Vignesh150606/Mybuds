@@ -3,6 +3,7 @@ package com.mybuds
 import android.Manifest
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -40,10 +41,14 @@ import com.mybuds.ui.HomeActions
 import com.mybuds.ui.HomeScreen
 import com.mybuds.ui.MybudsTheme
 import com.mybuds.ui.PermissionScreen
+import com.mybuds.ui.RoomActions
+import com.mybuds.ui.RoomScreen
 import com.mybuds.ui.Side
 import com.mybuds.ui.SoundScreen
 import com.mybuds.ui.StopActions
 import com.mybuds.ui.StopsScreen
+import com.mybuds.room.RoomListenerService
+import com.mybuds.room.TapActivity
 import com.mybuds.trip.Places
 import com.mybuds.trip.Stop
 import com.mybuds.trip.StopAlert
@@ -62,8 +67,12 @@ class MainActivity : ComponentActivity() {
     /** Text another app has shared here, until the stops page takes it. */
     private var shared by mutableStateOf<String?>(null)
 
+    /** Room Listener was asked for from outside the app. */
+    private var toRoom by mutableStateOf(false)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        toRoom = intent.hasExtra(EXTRA_ROOM)
         shared = sharedText(intent)
     }
 
@@ -72,7 +81,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) shared = sharedText(intent)
+        if (savedInstanceState == null) {
+            shared = sharedText(intent)
+            toRoom = intent.hasExtra(EXTRA_ROOM)
+        }
         setContent {
             var finish by remember { mutableStateOf(look.savedFinish()) }
             MybudsTheme(finish = finish) {
@@ -90,6 +102,7 @@ class MainActivity : ComponentActivity() {
                 var locationOn by remember { mutableStateOf(places.locationOn()) }
                 var trying by remember { mutableStateOf(false) }
                 var needsPrecise by remember { mutableStateOf(false) }
+                var micRefused by remember { mutableStateOf(false) }
                 var afterLocation by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
                 val scope = rememberCoroutineScope()
                 val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -124,6 +137,7 @@ class MainActivity : ComponentActivity() {
                     notificationsOn = notificationsOn()
                     locationOn = places.locationOn()
                     if (places.mayLocate()) needsPrecise = false
+                    if (RoomListenerService.mayListen(this@MainActivity)) micRefused = false
                     TripService.resume(this@MainActivity)
                     onPauseOrDispose { }
                 }
@@ -131,6 +145,31 @@ class MainActivity : ComponentActivity() {
                 val state by model.state.collectAsStateWithLifecycle()
                 val stops by model.trips.stops.collectAsStateWithLifecycle()
                 val trip by model.trips.trip.collectAsStateWithLifecycle()
+                val roomSettings by model.room.settings.collectAsStateWithLifecycle()
+                val roomState by model.room.state.collectAsStateWithLifecycle()
+                var afterMic by remember { mutableStateOf<(() -> Unit)?>(null) }
+                val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { may ->
+                    micRefused = !may
+                    if (may) afterMic?.invoke()
+                    afterMic = null
+                }
+                /** Runs [then] once the microphone may be used. */
+                fun withMic(then: () -> Unit) {
+                    if (RoomListenerService.mayListen(this@MainActivity)) return then()
+                    afterMic = then
+                    askMic.launch(Manifest.permission.RECORD_AUDIO)
+                }
+                // The taps can't ask for the microphone themselves, so that is settled when they are set up.
+                fun setRoomTap(on: Boolean) {
+                    fun set() {
+                        if (model.room.setTapShortcut(on, model.session)) TapActivity.setEnabled(this@MainActivity, on)
+                    }
+                    if (on) withMic(::set) else set()
+                }
+                LaunchedEffect(toRoom) {
+                    if (toRoom) page = Page.ROOM
+                    toRoom = false
+                }
                 LaunchedEffect(shared) { if (shared != null) page = Page.STOPS }
                 val buds = model.session
                 LaunchedEffect(page) { buds.forgetFailure() }
@@ -196,6 +235,7 @@ class MainActivity : ComponentActivity() {
                                 openApps = { page = Page.APPS },
                                 openAppSounds = { page = Page.APP_SOUNDS },
                                 openStops = { page = Page.STOPS },
+                                openRoom = { page = Page.ROOM },
                                 openAppSettings = ::openAppSettings,
                                 openNotificationSettings = {
                                     open(
@@ -205,9 +245,10 @@ class MainActivity : ComponentActivity() {
                                 },
                             ),
                             onTheWayTo = trip?.stop?.name,
+                            listening = roomState.listening,
                         )
                         Page.SOUND -> SoundScreen(state.buds, budsActions, buds::readSound)
-                        Page.TOUCH -> TouchScreen(state.buds, side, { side = it }, budsActions, buds::readTouch)
+                        Page.TOUCH -> TouchScreen(state.buds, side, { side = it }, budsActions, buds::readTouch, room = roomSettings, setRoomTap = ::setRoomTap)
                         Page.APPS -> AppsScreen(
                             state,
                             mediaAccess,
@@ -275,6 +316,19 @@ class MainActivity : ComponentActivity() {
                                 sharedDone = { shared = null },
                             ),
                             needsPrecise,
+                        )
+                        Page.ROOM -> RoomScreen(
+                            state.buds, roomSettings, roomState, micRefused,
+                            RoomActions(
+                                back = back,
+                                start = { withMic { RoomListenerService.start(this@MainActivity) } },
+                                stop = { RoomListenerService.stop(this@MainActivity) },
+                                update = model.room::update,
+                                setTapShortcut = ::setRoomTap,
+                                tryShortcut = { open(TapActivity.request()) },
+                                readTouch = buds::readTouch,
+                                openAppSettings = ::openAppSettings,
+                            ),
                         )
                         Page.DUAL -> DualConnectionScreen(state.buds, budsActions, buds::readConnections, back)
                         Page.FIND -> FindScreen(state.buds, budsActions, back)
@@ -362,13 +416,17 @@ class MainActivity : ComponentActivity() {
     /** Every page. One without a [tab] is opened from another page, and Back returns there. */
     private enum class Page(val tab: Tab? = null) {
         BUDS(Tab.BUDS), AUTOMATIONS(Tab.AUTOMATIONS), SOUND(Tab.SOUND), TOUCH(Tab.TOUCH),
-        APPS, APP_SOUNDS, STOPS, DUAL, FIND, DIAGNOSTICS;
+        APPS, APP_SOUNDS, STOPS, ROOM, DUAL, FIND, DIAGNOSTICS;
 
-        val from: Page get() = if (this == APPS || this == APP_SOUNDS || this == STOPS) AUTOMATIONS else BUDS
+        val from: Page get() = if (this == APPS || this == APP_SOUNDS || this == STOPS || this == ROOM) AUTOMATIONS else BUDS
     }
 
-    private companion object {
-        const val KEY_FINISH = "finish"
-        val PERMISSIONS = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+    companion object {
+        private const val KEY_FINISH = "finish"
+        private const val EXTRA_ROOM = "room"
+        private val PERMISSIONS = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+
+        fun openRoom(context: Context) =
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_ROOM, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }

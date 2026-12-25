@@ -53,6 +53,7 @@ import com.mybuds.PairedDevice
 import com.mybuds.R
 import com.mybuds.ScreenState
 import com.mybuds.automation.RuleSettings
+import com.mybuds.automation.TimeLeft
 import com.mybuds.automation.timeLeftText
 import com.mybuds.protocol.ANC_MODE
 import com.mybuds.protocol.BatteryLevel
@@ -92,6 +93,7 @@ fun HomeScreen(state: ScreenState, actions: HomeActions) {
                     ) {
                         StageTitle(state, actions)
                         PairStage(state, mode, actions.openTouch)
+                        if (state.buds.connection is Connection.Ready) state.timeLeft?.let { TimeLeftLine(it) }
                     }
                 }
                 if (state.selected == null) {
@@ -158,7 +160,7 @@ private fun StageTitle(state: ScreenState, actions: HomeActions) {
             when (connection) {
                 Connection.Idle -> if (state.rule.anyOn) "Waiting for your buds to connect" else "Not connected"
                 is Connection.Trying -> "Connecting"
-                is Connection.Ready -> "Connected" + state.minutesLeft?.let { ", " + timeLeftText(it) }.orEmpty()
+                is Connection.Ready -> "Connected"
                 is Connection.Failed -> when (connection.why) {
                     Failure.REFUSED -> "Couldn't reach the buds. Take them out of the case, and close HeyMelody if it's open."
                     Failure.SILENT -> "The buds didn't answer. Open Diagnostics and share the log."
@@ -176,6 +178,21 @@ private fun StageTitle(state: ScreenState, actions: HomeActions) {
         if (connection is Connection.Idle || connection is Connection.Failed) {
             Button(actions.retry, Modifier.padding(top = 8.dp)) { Text("Connect now") }
         }
+    }
+}
+
+/** Under the case: how long until the first bud runs out. */
+@Composable
+private fun TimeLeftLine(left: TimeLeft) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 20.dp).semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(timeLeftText(left.minutes).replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(
+            if (left.timed) "Timed from your own buds" else "A first guess. Mybuds is still timing yours.",
+            style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+        )
     }
 }
 

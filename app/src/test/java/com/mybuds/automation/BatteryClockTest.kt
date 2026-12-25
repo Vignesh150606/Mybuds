@@ -1,7 +1,9 @@
 package com.mybuds.automation
 
 import com.mybuds.protocol.Battery
+import com.mybuds.protocol.ANC_MODE
 import com.mybuds.protocol.BatteryLevel
+import com.mybuds.protocol.OFF_MODE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -30,6 +32,22 @@ class BatteryClockTest {
         at(50, 70)
         assertEquals(280, left(50))
         assertEquals(4 * 60_000.0, saved!!, 0.1)
+    }
+
+    @Test fun `shows a first guess for the noise mode until it has timed these buds`() {
+        at(0, 90)
+        // In the middle of the step: 85% of 8 hours with ANC or transparency, and of 12 without.
+        assertEquals(TimeLeft(408, timed = false), clock.timeLeft(0, ANC_MODE))
+        assertEquals(TimeLeft(408, timed = false), clock.timeLeft(0, null))
+        assertEquals(TimeLeft(612, timed = false), clock.timeLeft(0, OFF_MODE))
+        assertEquals(TimeLeft(398, timed = false), clock.timeLeft(10 * 60_000L, ANC_MODE))
+        // A guess is never used for the warning.
+        assertNull(left(0))
+        at(10, 80)
+        at(50, 70)
+        assertEquals(TimeLeft(280, timed = true), clock.timeLeft(50 * 60_000L, OFF_MODE))
+        at(51, null)
+        assertNull(clock.timeLeft(51 * 60_000L, ANC_MODE))
     }
 
     @Test fun `counts down between drops but not past the end of the step`() {
