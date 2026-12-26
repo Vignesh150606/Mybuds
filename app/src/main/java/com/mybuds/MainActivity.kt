@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -36,7 +35,6 @@ import com.mybuds.ui.AutomationsScreen
 import com.mybuds.ui.BudsActions
 import com.mybuds.ui.DualConnectionScreen
 import com.mybuds.ui.FindScreen
-import com.mybuds.ui.Finish
 import com.mybuds.ui.HomeActions
 import com.mybuds.ui.HomeScreen
 import com.mybuds.ui.MybudsTheme
@@ -47,6 +45,8 @@ import com.mybuds.ui.Side
 import com.mybuds.ui.SoundScreen
 import com.mybuds.ui.StopActions
 import com.mybuds.ui.StopsScreen
+import com.mybuds.quick.AddToPhone
+import com.mybuds.quick.BudsWidget
 import com.mybuds.room.RoomListenerService
 import com.mybuds.room.TapActivity
 import com.mybuds.trip.Places
@@ -59,6 +59,8 @@ import com.mybuds.ui.Tab
 import com.mybuds.ui.TestScreen
 import com.mybuds.ui.TestScreenActions
 import com.mybuds.ui.TouchScreen
+import com.mybuds.ui.saveFinish
+import com.mybuds.ui.savedFinish
 
 class MainActivity : ComponentActivity() {
     private val model get() = hub
@@ -86,7 +88,7 @@ class MainActivity : ComponentActivity() {
             toRoom = intent.hasExtra(EXTRA_ROOM)
         }
         setContent {
-            var finish by remember { mutableStateOf(look.savedFinish()) }
+            var finish by remember { mutableStateOf(savedFinish()) }
             MybudsTheme(finish = finish) {
                 var allowed by remember { mutableStateOf(hasPermissions()) }
                 var refused by rememberSaveable { mutableStateOf(false) }
@@ -202,7 +204,8 @@ class MainActivity : ComponentActivity() {
                                 setMode = buds::setMode,
                                 setFinish = {
                                     finish = it
-                                    look.edit().putString(KEY_FINISH, it.name).apply()
+                                    saveFinish(it)
+                                    BudsWidget.show(this@MainActivity)
                                 },
                                 openAutomations = { page = Page.AUTOMATIONS },
                                 openTouch = {
@@ -236,6 +239,9 @@ class MainActivity : ComponentActivity() {
                                 openAppSounds = { page = Page.APP_SOUNDS },
                                 openStops = { page = Page.STOPS },
                                 openRoom = { page = Page.ROOM },
+                                addWidget = { AddToPhone.widget(this@MainActivity) },
+                                addNoiseTile = { AddToPhone.noiseTile(this@MainActivity) },
+                                addRoomTile = { AddToPhone.roomTile(this@MainActivity) },
                                 openAppSettings = ::openAppSettings,
                                 openNotificationSettings = {
                                     open(
@@ -370,11 +376,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val look get() = getSharedPreferences("look", MODE_PRIVATE)
-
-    private fun SharedPreferences.savedFinish() =
-        Finish.entries.find { it.name == getString(KEY_FINISH, null) } ?: Finish.GRAY
-
     private fun hasPermissions() =
         PERMISSIONS.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
@@ -422,7 +423,6 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val KEY_FINISH = "finish"
         private const val EXTRA_ROOM = "room"
         private val PERMISSIONS = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
 

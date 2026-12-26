@@ -50,6 +50,9 @@ class AutomationActions(
     val openAppSounds: () -> Unit = {},
     val openStops: () -> Unit = {},
     val openRoom: () -> Unit = {},
+    val addWidget: () -> Unit = {},
+    val addNoiseTile: () -> Unit = {},
+    val addRoomTile: () -> Unit = {},
     val openAppSettings: () -> Unit = {},
     val openNotificationSettings: () -> Unit = {},
 )
@@ -135,6 +138,23 @@ fun AutomationsScreen(rule: RuleSettings, minutesLeft: Int?, unrestricted: Boole
         }
         item { Gap() }
         item { LowBatteryGroup(rule, minutesLeft, notificationsOn, actions) }
+        item { SectionTitle("Without opening Mybuds") }
+        item {
+            Group {
+                LinkRow(
+                    "Add the home screen widget", "Battery, time left and noise modes",
+                    R.drawable.ic_battery, onClick = actions.addWidget,
+                )
+                LinkRow(
+                    "Add the noise mode tile", "In quick settings. Each tap moves to the next mode.",
+                    R.drawable.ic_mode_anc, onClick = actions.addNoiseTile,
+                )
+                LinkRow(
+                    "Add the Room Listener tile", "In quick settings. Tap to start or stop listening.",
+                    R.drawable.ic_room, onClick = actions.addRoomTile,
+                )
+            }
+        }
     }
 }
 

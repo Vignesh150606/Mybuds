@@ -22,7 +22,8 @@ Automations:
 - **Time left:** always on the Buds tab. It starts from OnePlus's figures, then learns from how fast your own buds drain
 - **Wake me at my stop:** follows a trip to a saved bus or train stop, and speaks, vibrates and switches to transparency at the distance you set
 - **Room Listener:** plays what the phone's microphone hears into the buds, also with the screen off. Three taps on a bud can start and stop it
-- **Quick settings tile:** turns pause to transparency on and off
+- **Home screen widget:** the battery of each bud, the time left, and buttons for ANC, off and transparency
+- **Quick settings tiles:** pause to transparency, noise mode, and Room Listener
 
 Settings kept on the buds, the ones HeyMelody offers for this model:
 
@@ -50,6 +51,7 @@ Mybuds and HeyMelody can't both be connected to the buds' controls at once.
 - The buds can't send an app a tap of its own. For the Room Listener shortcut, three taps are set to the voice assistant, and Mybuds answers that request in its place.
 - Notification access is optional and used only for Choose apps, because Android won't name the playing app without it.
   The app doesn't read notifications.
+- The widget and the noise mode tile connect to the buds first if nothing is connected yet. They show a mode only after the buds report it.
 - Pauses and calls are separate reasons to be in transparency. The buds go back only when none is left.
 - A mode you pick yourself is left alone.
 - The mode to go back to is saved, so putting the buds away while paused doesn't lose it.

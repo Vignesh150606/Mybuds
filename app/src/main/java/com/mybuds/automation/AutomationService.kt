@@ -197,6 +197,11 @@ class AutomationService : Service() {
         when (connection) {
             is Connection.Ready -> {
                 retries = 0
+                if (hub.quickMode.state.value.to != null) {
+                    // A mode tapped on the widget or tile is on its way, and counts for more than ours.
+                    startingModeDue = false
+                    rule.forget()
+                }
                 if (startingModeDue) awake(SWITCH_AWAKE_MS, ::setStartingMode)
                 rule.onConnected()
                 soundSetFor = null

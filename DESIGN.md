@@ -25,6 +25,11 @@ The phone's own typeface. Weight and size do the work.
 - Dialogs only for deleting, naming, picking hold modes, and before the loud find sound.
 - Icons: 24 dp, 2 dp round strokes.
 
+## Home screen widget
+- The stage made small: left and right facing each other, on the ground colour of the mode, with the mode buttons below.
+- Android draws it from `res/layout/widget_buds.xml`. Its colours repeat `ui/Theme.kt` in `values` and `values-night`.
+- `drawable-nodpi/widget_preview.png` is what the widget picker shows. `QuickTest` renders the widget to `build/screens/`.
+
 ## Motion
 - Tabs fade through. Pages opened from a tab slide in.
 - The buds rise when they connect, turn over when the side changes, and play a gesture on the bud it is made on.

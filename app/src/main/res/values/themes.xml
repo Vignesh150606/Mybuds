@@ -1,6 +1,14 @@
 <resources>
     <color name="window">#EDF1F3</color>
     <color name="icon_ground">#1B4B66</color>
+    <!-- The widget's colours, the same as in ui/Theme.kt. -->
+    <color name="widget_anc">#B1CADA</color>
+    <color name="widget_off">#D3D9DC</color>
+    <color name="widget_transparency">#C4E6EC</color>
+    <color name="widget_track">#99FFFFFF</color>
+    <color name="widget_chosen">#1B4B66</color>
+    <color name="widget_on_chosen">#FFFFFF</color>
+    <color name="widget_ink">#14191C</color>
     <style name="Theme.Mybuds" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
     </style>
@@ -10,5 +18,18 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:backgroundDimEnabled">false</item>
+    </style>
+    <style name="WidgetChoice">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9dp</item>
+        <item name="android:autoSizeMaxTextSize">14sp</item>
+        <item name="android:background">@drawable/widget_choice</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingHorizontal">4dp</item>
+        <item name="android:textColor">@color/widget_ink</item>
+        <item name="android:textFontWeight">500</item>
     </style>
 </resources>

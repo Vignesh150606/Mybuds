@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
@@ -27,10 +28,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
+import com.mybuds.quick.ModeSwitch
 import com.mybuds.room.Room
 import com.mybuds.trip.Trips
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -76,6 +81,7 @@ class BudsHub(private val app: Context) {
     val session = BudsSession(scope, ::log)
     val trips = Trips(prefs)
     val room = Room(prefs)
+    val quickMode = ModeSwitch(app, this, scope)
     val startingVolume = StartingVolume(app.getSystemService(AudioManager::class.java), ::log)
     val speakerGuard = SpeakerGuard(app.getSystemService(AudioManager::class.java), ::log)
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
@@ -99,6 +105,18 @@ class BudsHub(private val app: Context) {
     val headphonesInUse: Boolean
         get() = app.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             .any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
+
+    /** [headphonesInUse] now, and each time it changes. */
+    val headphones: Flow<Boolean> = callbackFlow {
+        val audio = app.getSystemService(AudioManager::class.java)
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<AudioDeviceInfo>) { trySend(headphonesInUse) }
+            override fun onAudioDevicesRemoved(removed: Array<AudioDeviceInfo>) { trySend(headphonesInUse) }
+        }
+        trySend(headphonesInUse)
+        audio.registerAudioDeviceCallback(callback, null)
+        awaitClose { audio.unregisterAudioDeviceCallback(callback) }
+    }.distinctUntilChanged()
 
     /** Replaced in tests, which have no Bluetooth. */
     internal var linksFor: (BluetoothDevice) -> List<() -> BudsLink> = ::bluetoothLinks

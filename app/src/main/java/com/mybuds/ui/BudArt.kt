@@ -1,5 +1,6 @@
 package com.mybuds.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.Composable
@@ -11,16 +12,23 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.roundToInt
 
 /** Which bud, as the buds number them. */
 enum class Side(val bud: Int, val label: String) { LEFT(1, "Left"), RIGHT(2, "Right") }
@@ -104,6 +112,17 @@ fun Bud(side: Side, finish: Finish, modifier: Modifier = Modifier, face: Face = 
             if (face == Face.EAR) earSide(shapes, side, finish, accent) else touchSide(shapes, finish)
         }
     }
+}
+
+/** The ear side of a bud as a bitmap, for the home screen widget, which can't draw. */
+internal fun budPicture(side: Side, finish: Finish, height: Int): Bitmap {
+    val picture = ImageBitmap((height * W / H).roundToInt(), height)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(picture), Size(picture.width.toFloat(), height.toFloat())) {
+        scale(size.width / W, size.height / H, Offset.Zero) {
+            earSide(Shapes(flip = side == Side.RIGHT), side, finish, BadgeColors.of(side))
+        }
+    }
+    return picture.asAndroidBitmap()
 }
 
 // The light always comes from the upper left, so shading is never mirrored.

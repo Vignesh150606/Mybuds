@@ -1,5 +1,12 @@
 <resources>
     <color name="window">#0E1214</color>
+    <color name="widget_anc">#17344A</color>
+    <color name="widget_off">#272D31</color>
+    <color name="widget_transparency">#255763</color>
+    <color name="widget_track">#66000000</color>
+    <color name="widget_chosen">#9CCBE6</color>
+    <color name="widget_on_chosen">#06344B</color>
+    <color name="widget_ink">#E0E5E8</color>
     <style name="Theme.Mybuds" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
     </style>

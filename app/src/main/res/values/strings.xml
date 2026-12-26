@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">Mybuds</string>
     <string name="tile_label">Pause to transparency</string>
+    <string name="noise_tile_label">Noise mode</string>
+    <string name="room_tile_label">Room Listener</string>
+    <string name="widget_label">Buds</string>
+    <string name="widget_description">Battery, time left and noise modes</string>
 </resources>

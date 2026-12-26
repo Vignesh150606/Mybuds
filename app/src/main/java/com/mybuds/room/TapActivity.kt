@@ -15,11 +15,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Answers the buds when three taps ask for the voice assistant, and starts or stops Room Listener.
+ * Starts or stops Room Listener.
  * It shows nothing, but has to be on screen for a moment, because Android gives the microphone to nothing else.
- * It is switched off in the manifest, so the real assistant answers unless the shortcut is on.
  */
-class TapActivity : ComponentActivity() {
+open class RoomSwitchActivity : ComponentActivity() {
     private var handled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,7 +32,7 @@ class TapActivity : ComponentActivity() {
         super.onResume()
         if (handled) return
         handled = true
-        hub.log("Tap: Room Listener")
+        hub.log("Switch: Room Listener")
         when {
             hub.room.state.value.listening -> {
                 RoomListenerService.stop(this)
@@ -56,9 +55,17 @@ class TapActivity : ComponentActivity() {
         }
     }
 
-    companion object {
-        private const val START_WAIT_MS = 3_000L
+    private companion object {
+        const val START_WAIT_MS = 3_000L
+    }
+}
 
+/**
+ * Answers the buds when three taps ask for the voice assistant.
+ * It is switched off in the manifest, so the real assistant answers unless the shortcut is on.
+ */
+class TapActivity : RoomSwitchActivity() {
+    companion object {
         /** Whether Mybuds offers to answer the buds' taps. */
         fun setEnabled(context: Context, on: Boolean) = context.packageManager.setComponentEnabledSetting(
             ComponentName(context, TapActivity::class.java),
