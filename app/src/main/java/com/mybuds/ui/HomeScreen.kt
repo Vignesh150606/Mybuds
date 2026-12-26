@@ -2,7 +2,6 @@ package com.mybuds.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,13 +20,12 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -66,18 +65,20 @@ class HomeActions(
     val select: (PairedDevice?) -> Unit = {},
     val setMode: (Int) -> Unit = {},
     val retry: () -> Unit = {},
-    val setFinish: (Finish) -> Unit = {},
-    val openAutomations: () -> Unit = {},
+    val updateRule: (RuleSettings) -> Unit = {},
+    /** Puts the starting suggestions away for good. */
+    val doneStarting: () -> Unit = {},
     val openTouch: (Side) -> Unit = {},
-    val openDual: () -> Unit = {},
+    val openRoom: () -> Unit = {},
+    val openStops: () -> Unit = {},
     val openFind: () -> Unit = {},
-    val openDiagnostics: () -> Unit = {},
+    val openSettings: () -> Unit = {},
     val openBluetoothSettings: () -> Unit = {},
 )
 
 /** The buds themselves: how they are, their noise mode, and what is seldom needed. */
 @Composable
-fun HomeScreen(state: ScreenState, actions: HomeActions) {
+fun HomeScreen(state: ScreenState, actions: HomeActions, starting: Boolean = false, onTheWayTo: String? = null, listening: Boolean = false) {
     val mode = state.buds.reportedMode.takeIf { state.buds.connection is Connection.Ready }
     val ground = ground(mode)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -105,37 +106,51 @@ fun HomeScreen(state: ScreenState, actions: HomeActions) {
                     AnimatedVisibility(mode != null) { NoiseMode(state.buds, actions.setMode) }
                 }
                 item { Spacer(Modifier.height(16.dp)) }
+                if (starting) item { StartHere(state.rule, actions) }
+                item { SectionTitle("Tools", top = if (starting) 28 else 8) }
                 item {
                     Group {
-                        LinkRow("Automations", summary(state.rule), R.drawable.ic_automation, onClick = actions.openAutomations)
-                    }
-                }
-                item { Spacer(Modifier.height(12.dp)) }
-                item {
-                    Group {
+                        LinkRow(
+                            "Room Listener", if (listening) "Listening now" else "Hear a lecture or a talk through your phone",
+                            R.drawable.ic_room, onClick = actions.openRoom,
+                        )
+                        LinkRow(
+                            "Wake me at my stop", if (onTheWayTo != null) "On the way to $onTheWayTo" else "Get told before your bus or train stop",
+                            R.drawable.ic_place, onClick = actions.openStops,
+                        )
                         LinkRow("Find my buds", "Play a loud sound from them", R.drawable.ic_find, onClick = actions.openFind)
-                        LinkRow("Dual connection", "Stay connected to two devices", R.drawable.ic_devices, onClick = actions.openDual)
-                        LinkRow("Diagnostics", "Test mode codes and share the connection log", R.drawable.ic_diagnostics, onClick = actions.openDiagnostics)
                     }
                 }
-                item { FinishPicker(actions.setFinish) }
                 item { Spacer(Modifier.height(24.dp)) }
             }
         }
     }
 }
 
-/** The automations that are on, in a few words. */
-private fun summary(rule: RuleSettings): String {
-    val on = listOfNotNull(
-        "pauses".takeIf { rule.switchOnPause },
-        "calls".takeIf { rule.duringCalls },
-        "connecting".takeIf { rule.modeOnConnect != null || rule.safeVolume },
-        "disconnecting".takeIf { rule.speakerGuard },
-        "app sounds".takeIf { rule.appSounds.isNotEmpty() || rule.otherAppsSound != null },
-        "low battery".takeIf { rule.sendsWarnings },
-    )
-    return if (on.isEmpty()) "Nothing is on yet" else "On for " + on.joinToString()
+/** The three that are useful to anyone, for someone who has just installed the app. */
+@Composable
+private fun StartHere(rule: RuleSettings, actions: HomeActions) {
+    Column {
+        SectionTitle("Start with these", top = 20)
+        Group {
+            SwitchRow("Hear around you when you pause", "Switches to transparency, then back when you play", rule.switchOnPause, R.drawable.ic_pause) {
+                actions.updateRule(rule.copy(switchOnPause = it))
+            }
+            SwitchRow("Start at a safe volume", "Turns music down to ${rule.safeVolumePercent}% each time your buds connect", rule.safeVolume, R.drawable.ic_volume) {
+                actions.updateRule(rule.copy(safeVolume = it))
+            }
+            SwitchRow("Know before they run out", "A notification at 20%", rule.lowBatteryPercent > 0, R.drawable.ic_battery) {
+                actions.updateRule(rule.copy(lowBatteryPercent = if (it) 20 else 0))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Supporting("Change these any time in Automations.", Modifier.weight(1f))
+                TextButton(actions.doneStarting) { Text("Done") }
+            }
+        }
+    }
 }
 
 @Composable
@@ -151,8 +166,8 @@ private fun StageTitle(state: ScreenState, actions: HomeActions) {
                 // Buds are often named after their owner, and a line with only a 3 on it looks broken.
                 autoSize = TextAutoSize.StepBased(15.sp, 24.sp),
             )
-            if (state.selected != null && state.devices.size > 1) {
-                TextButton(onClick = { actions.select(null) }) { Text("Change") }
+            if (state.selected != null) {
+                IconButton(actions.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings") }
             }
         }
         if (state.selected == null) return@Column
@@ -163,7 +178,7 @@ private fun StageTitle(state: ScreenState, actions: HomeActions) {
                 is Connection.Ready -> "Connected"
                 is Connection.Failed -> when (connection.why) {
                     Failure.REFUSED -> "Couldn't reach the buds. Take them out of the case, and close HeyMelody if it's open."
-                    Failure.SILENT -> "The buds didn't answer. Open Diagnostics and share the log."
+                    Failure.SILENT -> "The buds didn't answer. Open Settings, then Diagnostics, and share the log."
                     Failure.DROPPED ->
                         if (state.rule.anyOn) "The connection dropped. Trying again shortly." else "The connection dropped."
                 }
@@ -208,7 +223,7 @@ private fun PairStage(state: ScreenState, mode: Int?, openTouch: (Side) -> Unit)
             BudColumn(Side.LEFT, ready, battery?.left, known, state.selected != null, openTouch)
             Column(Modifier.weight(0.8f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.height(190.dp), Alignment.BottomCenter) {
-                    Case(LocalFinish.current, battery?.case?.charging == true, Modifier.width(76.dp).padding(bottom = 6.dp))
+                    Case(battery?.case?.charging == true, Modifier.width(76.dp).padding(bottom = 6.dp))
                 }
                 // The buds give 0 when they are out of the case and can't ask it.
                 if (known) Level("Case", battery.case?.takeIf { it.percent > 0 }, Modifier.semantics(mergeDescendants = true) {})
@@ -256,37 +271,6 @@ private fun NoiseMode(buds: BudsState, setMode: (Int) -> Unit) {
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )
-        }
-    }
-}
-
-/** Matches the drawings to the buds. */
-@Composable
-private fun FinishPicker(setFinish: (Finish) -> Unit) {
-    val current = LocalFinish.current
-    Row(
-        Modifier.fillMaxWidth().padding(start = Edge + 16.dp, end = Edge + 4.dp, top = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Bud colour", style = MaterialTheme.typography.bodyLarge)
-            Supporting(current.label)
-        }
-        Row(Modifier.selectableGroup()) {
-            Finish.entries.forEach { finish ->
-                Box(
-                    Modifier.size(48.dp).clip(CircleShape)
-                        .selectable(finish == current, role = Role.RadioButton) { setFinish(finish) }
-                        .semantics { contentDescription = finish.label },
-                    Alignment.Center,
-                ) {
-                    val ring = if (finish == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                    Box(
-                        Modifier.size(34.dp).border(if (finish == current) 2.dp else 1.dp, ring, CircleShape)
-                            .padding(5.dp).clip(CircleShape).background(finish.mid),
-                    )
-                }
-            }
         }
     }
 }

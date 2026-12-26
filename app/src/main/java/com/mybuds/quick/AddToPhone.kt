@@ -11,8 +11,8 @@ import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.mybuds.R
+import com.mybuds.automation.PauseTile
 import com.mybuds.hub
-import com.mybuds.ui.savedFinish
 
 /** Asks Android to add the widget and the tiles. Android shows its own question each time. */
 object AddToPhone {
@@ -21,7 +21,7 @@ object AddToPhone {
         val preview = Bundle().apply {
             putParcelable(
                 AppWidgetManager.EXTRA_APPWIDGET_PREVIEW,
-                BudsWidget.draw(context, BudsStatus.of(context.hub), context.savedFinish()),
+                BudsWidget.draw(context, BudsStatus.of(context.hub)),
             )
         }
         val asked = manager.isRequestPinAppWidgetSupported && manager.requestPinAppWidget(BudsWidget.component(context), preview, null)
@@ -31,6 +31,8 @@ object AddToPhone {
     fun noiseTile(context: Context) = tile(context, NoiseModeTile::class.java, R.string.noise_tile_label, R.drawable.ic_mode_anc)
 
     fun roomTile(context: Context) = tile(context, RoomTile::class.java, R.string.room_tile_label, R.drawable.ic_room)
+
+    fun pauseTile(context: Context) = tile(context, PauseTile::class.java, R.string.tile_label, R.drawable.ic_buds)
 
     private fun tile(context: Context, tile: Class<out TileService>, @StringRes label: Int, @DrawableRes icon: Int) {
         context.getSystemService(StatusBarManager::class.java).requestAddTileService(

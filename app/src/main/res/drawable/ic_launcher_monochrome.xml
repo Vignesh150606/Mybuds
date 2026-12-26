@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The logo in one colour, for themed icons. -->
+    <group android:translateX="23.5" android:translateY="29" android:scaleX="0.135" android:scaleY="0.135">
+        <path android:pathData="M44,226L30,116C48,150 74,158 88,150L94,222C97,256 48,260 44,226z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M82,22C122,18 148,46 147,82C146,120 118,146 84,146C48,146 22,118 22,82C22,48 48,25 82,22zM57,82a23,23 0,1 1,46 0a23,23 0,1 1,-46 0z" android:fillColor="#FFFFFF" android:fillType="evenOdd" />
+        <path android:pathData="M158,24C178,20 195,38 197,62C200,92 184,118 158,122C162,90 162,56 158,24z" android:fillColor="#FFFFFF" />
+    </group>
+    <group android:translateX="84.5" android:translateY="29" android:scaleX="-0.135" android:scaleY="0.135">
+        <path android:pathData="M44,226L30,116C48,150 74,158 88,150L94,222C97,256 48,260 44,226z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M82,22C122,18 148,46 147,82C146,120 118,146 84,146C48,146 22,118 22,82C22,48 48,25 82,22zM57,82a23,23 0,1 1,46 0a23,23 0,1 1,-46 0z" android:fillColor="#FFFFFF" android:fillType="evenOdd" />
+        <path android:pathData="M158,24C178,20 195,38 197,62C200,92 184,118 158,122C162,90 162,56 158,24z" android:fillColor="#FFFFFF" />
+    </group>
+        <path android:pathData="M27,57H81V60c0,11 -8,17 -18,17H45c-10,0 -18,-6 -18,-17zM52.2,66a1.8,1.8 0,1 1,3.6 0a1.8,1.8 0,1 1,-3.6 0z" android:fillColor="#FFFFFF" android:fillType="evenOdd" />
+</vector>

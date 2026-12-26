@@ -8,7 +8,18 @@ Mybuds shows the user's own pair of buds, and the sound around them.
   with ANC, and get weaker when noise modes are off. The ground changes colour with the mode.
 - The lines move when a page opens or the mode changes, then rest. Nothing keeps drawing in the background.
 - A mode is shown only after the buds report it.
-- The drawings are made in code (`ui/BudArt.kt`). No product photos or logos.
+- The drawings are made in code (`ui/BudArt.kt`), always in Harmonic Gray. No product photos or logos.
+
+## Logo
+- Both buds coming out of the open case, white on black, softly shaded (`drawable/ic_launcher_foreground.xml`).
+- A flat version for themed icons (`drawable/ic_launcher_monochrome.xml`).
+
+## What goes where
+- Buds: how they are now, and tools you start yourself.
+- Automations: only what happens by itself, in the order it happens: connect, listen, run low, disconnect.
+  One with more than one setting of its own gets a page, opened from its row. The row's switch still works on its own.
+- Settings: what is set up once and left alone.
+- Sound and Touch: settings kept on the buds.
 
 ## Colour
 - Deep blue ink `#1B4B66` for actions and what is chosen. Cool neutrals for everything else.
@@ -20,7 +31,7 @@ Mybuds shows the user's own pair of buds, and the sound around them.
 The phone's own typeface. Weight and size do the work.
 
 ## Parts
-- Four tabs: Buds, Automations, Sound, Touch. Other pages open from a tab and Back returns to it.
+- Four tabs: Buds, Automations, Sound, Touch. Other pages open from a tab or from Settings, and Back returns one step.
 - Rows that belong together share one block (`Group`). Short choices use `PillSelector`, longer lists a bottom sheet.
 - Dialogs only for deleting, naming, picking hold modes, and before the loud find sound.
 - Icons: 24 dp, 2 dp round strokes.

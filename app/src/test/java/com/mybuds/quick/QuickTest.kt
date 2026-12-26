@@ -33,7 +33,6 @@ import com.mybuds.protocol.TRANSPARENCY_MODE
 import com.mybuds.room.RoomListenerService
 import com.mybuds.room.RoomState
 import com.mybuds.room.RoomSwitchActivity
-import com.mybuds.ui.Finish
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -223,8 +222,8 @@ class QuickTest {
 
     @Test fun `draws the widget`() {
         shoot("widget-anc", status(ANC_MODE))
-        shoot("widget-off", status(OFF_MODE), finish = Finish.BLUE)
-        shoot("widget-transparency", status(TRANSPARENCY_MODE), finish = Finish.WHITE)
+        shoot("widget-off", status(OFF_MODE))
+        shoot("widget-transparency", status(TRANSPARENCY_MODE))
         shoot("widget-dark", status(ANC_MODE), dark = true)
         shoot("widget-transparency-dark", status(TRANSPARENCY_MODE), dark = true)
         shoot("widget-away", status(null, null, Connection.Idle))
@@ -235,16 +234,16 @@ class QuickTest {
         shoot("widget-tall", status(TRANSPARENCY_MODE), width = 380, height = 220)
     }
 
-    private fun inflate(status: BudsStatus, finish: Finish = Finish.GRAY, context: Context = app, small: Boolean = false) =
-        BudsWidget.draw(context, status, finish, small).apply(context, FrameLayout(context))
+    private fun inflate(status: BudsStatus, context: Context = app, small: Boolean = false) =
+        BudsWidget.draw(context, status, small).apply(context, FrameLayout(context))
 
-    private fun shoot(name: String, status: BudsStatus, dark: Boolean = false, finish: Finish = Finish.GRAY, width: Int = 340, height: Int = 160, fontScale: Float = 1f, small: Boolean = false) {
+    private fun shoot(name: String, status: BudsStatus, dark: Boolean = false, width: Int = 340, height: Int = 160, fontScale: Float = 1f, small: Boolean = false) {
         val look = Configuration(app.resources.configuration).apply {
             this.fontScale = fontScale
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
                 if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         }
-        val view = inflate(status, finish, ContextThemeWrapper(app.createConfigurationContext(look), android.R.style.Theme_DeviceDefault_DayNight), small)
+        val view = inflate(status, ContextThemeWrapper(app.createConfigurationContext(look), android.R.style.Theme_DeviceDefault_DayNight), small)
         assertEquals(status.line, view.findViewById<TextView>(R.id.line).text.toString())
         val density = app.resources.displayMetrics.density
         fun exactly(dp: Int) = View.MeasureSpec.makeMeasureSpec((dp * density).toInt(), View.MeasureSpec.EXACTLY)

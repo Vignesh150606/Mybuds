@@ -103,9 +103,8 @@ class AppTest {
         compose.onAllNodesWithText("Sound for each app").assertCountEquals(0)
     }
 
-    @Test fun `a saved stop is ready to start from automations`() {
+    @Test fun `a saved stop is ready to start from the buds page`() {
         app.hub.trips.save(Stop(1, "Home", Spot(12.0, 80.0)))
-        tap("Automations")
         scrollTo("Wake me at my stop")
         tap("Wake me at my stop")
         compose.onNodeWithText("Tells you 1 km before").assertIsDisplayed()
@@ -188,6 +187,7 @@ class AppTest {
     }
 
     @Test fun `the find sound asks first and stops when the page is left`() {
+        scrollTo("Find my buds")
         tap("Find my buds")
         tap("Play sound")
         assertFalse(fake.finding)
@@ -198,22 +198,46 @@ class AppTest {
         assertFalse(fake.finding)
     }
 
-    @Test fun `the bud colour is remembered`() {
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Chromatic Blue"))
-        compose.onNodeWithContentDescription("Chromatic Blue").performClick().assertIsSelected()
+    @Test fun `someone new gets three suggestions, until they are done`() {
+        compose.onNodeWithText("Start with these").assertExists()
+        scrollTo("Start at a safe volume")
+        tap("Start at a safe volume")
+        assertTrue(app.hub.rule.value.safeVolume)
+        // Still there, so a second one can be turned on.
+        scrollTo("Done")
+        tap("Done")
+        compose.onAllNodesWithText("Start with these").assertCountEquals(0)
         screen.recreate()
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Chromatic Blue"))
-        compose.onNodeWithContentDescription("Chromatic Blue").assertIsSelected()
+        compose.onAllNodesWithText("Start with these").assertCountEquals(0)
+    }
+
+    @Test fun `pause settings open from their row, and the switch works on its own`() {
+        tap("Automations")
+        compose.onNodeWithContentDescription("When media pauses").performClick()
+        assertTrue(app.hub.rule.value.switchOnPause)
+        tap("When media pauses")
+        compose.onNodeWithText("Go back when it resumes").assertIsDisplayed()
+        tap("Choose apps")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Go back when it resumes").assertIsDisplayed()
+    }
+
+    @Test fun `settings pages go back to settings`() {
+        compose.onNodeWithContentDescription("Settings").performClick()
+        tap("Dual connection")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Use different buds").assertIsDisplayed()
     }
 
     @Test fun `a tab keeps its place`() {
         tap("Automations")
-        tap("When media pauses")
         compose.onAllNodes(hasScrollToNodeAction()).onFirst().performTouchInput { swipeUp() }
-        compose.onNodeWithText("When a bud runs low").assertIsDisplayed()
+        compose.onNodeWithText("Silence the phone's speaker").assertIsDisplayed()
         tap("Sound")
         tap("Automations")
-        compose.onNodeWithText("When a bud runs low").assertIsDisplayed()
+        compose.onNodeWithText("Silence the phone's speaker").assertIsDisplayed()
         assertEquals(ANC_MODE, fake.mode)
     }
 }

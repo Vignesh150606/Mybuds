@@ -28,7 +28,15 @@ import androidx.compose.ui.Modifier
  * Each tab keeps its place in the page. The others start again, and are gone as soon as they have left the screen.
  */
 @Composable
-fun <P : Any> AppFrame(page: P, tabOf: (P) -> Tab?, showTabs: Boolean, openTab: (Tab) -> Unit, content: @Composable (P) -> Unit) {
+fun <P : Any> AppFrame(
+    page: P,
+    tabOf: (P) -> Tab?,
+    showTabs: Boolean,
+    openTab: (Tab) -> Unit,
+    /** How many pages are under this one, so that Back always slides the other way. */
+    depthOf: (P) -> Int = { if (tabOf(it) == null) 1 else 0 },
+    content: @Composable (P) -> Unit,
+) {
     val places = rememberSaveableStateHolder()
     val tab = tabOf(page)
     val bar = showTabs && tab != null
@@ -37,11 +45,10 @@ fun <P : Any> AppFrame(page: P, tabOf: (P) -> Tab?, showTabs: Boolean, openTab: 
             page,
             Modifier.weight(1f).then(if (bar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
             transitionSpec = {
-                val from = tabOf(initialState)
-                val to = tabOf(targetState)
+                val deeper = depthOf(targetState) - depthOf(initialState)
                 when {
-                    from != null && to != null -> fadeThrough()
-                    to == null -> slide(1)
+                    deeper == 0 -> fadeThrough()
+                    deeper > 0 -> slide(1)
                     else -> slide(-1)
                 }
             },

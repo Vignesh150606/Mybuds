@@ -46,6 +46,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -208,6 +209,17 @@ internal fun LinkRow(
 internal fun SwitchRow(title: String, supporting: String?, checked: Boolean, @DrawableRes icon: Int? = null, onChange: (Boolean) -> Unit) {
     RowBody(title, supporting, Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange), icon) {
         Switch(checked, onCheckedChange = null)
+    }
+}
+
+/** An automation with settings of its own: the row opens them and the switch turns it on. */
+@Composable
+internal fun SwitchLinkRow(title: String, supporting: String, checked: Boolean, @DrawableRes icon: Int, open: () -> Unit, onChange: (Boolean) -> Unit) {
+    RowBody(title, supporting, Modifier.clickable(role = Role.Button, onClickLabel = "Open settings", onClick = open), icon) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.padding(end = 16.dp).size(1.dp, 32.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            Switch(checked, onChange, Modifier.semantics { contentDescription = title })
+        }
     }
 }
 

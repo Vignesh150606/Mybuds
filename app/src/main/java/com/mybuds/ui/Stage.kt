@@ -114,7 +114,7 @@ internal fun BudsPair(connected: Boolean, modifier: Modifier = Modifier, chargin
     Row(modifier, verticalAlignment = Alignment.Bottom) {
         val slot = Modifier.weight(1.25f).padding(horizontal = 6.dp)
         LiftedBud(Side.LEFT, connected, slot, ringing)
-        Case(LocalFinish.current, charging, Modifier.weight(0.8f).padding(bottom = 2.dp))
+        Case(charging, Modifier.weight(0.8f).padding(bottom = 2.dp))
         LiftedBud(Side.RIGHT, connected, slot, ringing)
     }
 }
@@ -130,7 +130,7 @@ internal fun LiftedBud(side: Side, connected: Boolean, modifier: Modifier = Modi
     Box(modifier, Alignment.Center) {
         if (ringing) Ringing(LocalSides.current.of(side), Modifier.matchParentSize())
         Bud(
-            side, LocalFinish.current,
+            side,
             Modifier.graphicsLayer {
                 translationY = (1 - lift) * 14.dp.toPx()
                 alpha = 0.45f + 0.55f * lift.coerceIn(0f, 1f)
@@ -173,7 +173,7 @@ internal fun TouchBud(side: Side, shape: GestureShape, width: Dp, modifier: Modi
     val color = LocalSides.current.of(shown)
     Box(modifier) {
         Bud(
-            shown, LocalFinish.current,
+            shown,
             Modifier
                 .width(width)
                 .graphicsLayer { scaleX = 0.06f + 0.94f * squeeze }

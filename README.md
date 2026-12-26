@@ -33,8 +33,14 @@ Settings kept on the buds, the ones HeyMelody offers for this model:
 - **Dual connection:** on or off, and which devices the buds know
 - **Find my buds:** a loud sound that stops by itself after 30 seconds
 
-The app has four tabs: **Buds**, **Automations**, **Sound** and **Touch**. Your own left and right bud are drawn on them,
-in gray, white or blue. [DESIGN.md](DESIGN.md) explains the look.
+The app has four tabs. [DESIGN.md](DESIGN.md) explains the look and what goes where.
+
+- **Buds:** battery, noise mode, and the tools you start yourself: Room Listener, the stop alert and Find my buds
+- **Automations:** what Mybuds does by itself, grouped by when it happens
+- **Sound** and **Touch:** settings kept on the buds
+
+The gear on the Buds tab opens **Settings**: dual connection, adding the widget and tiles, and Diagnostics.
+Someone new sees three automations to start with on the Buds tab until they tap Done.
 
 **Diagnostics** has the connection, battery, mode test, feature check and a shareable log.
 

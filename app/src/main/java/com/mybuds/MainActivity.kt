@@ -25,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.edit
 import com.mybuds.automation.AutomationService
+import com.mybuds.automation.RuleSettings
 import com.mybuds.automation.MediaApps
 import com.mybuds.ui.AppFrame
 import com.mybuds.ui.AppSoundsScreen
@@ -37,6 +39,9 @@ import com.mybuds.ui.DualConnectionScreen
 import com.mybuds.ui.FindScreen
 import com.mybuds.ui.HomeActions
 import com.mybuds.ui.HomeScreen
+import com.mybuds.ui.PauseScreen
+import com.mybuds.ui.SettingsActions
+import com.mybuds.ui.SettingsScreen
 import com.mybuds.ui.MybudsTheme
 import com.mybuds.ui.PermissionScreen
 import com.mybuds.ui.RoomActions
@@ -46,7 +51,6 @@ import com.mybuds.ui.SoundScreen
 import com.mybuds.ui.StopActions
 import com.mybuds.ui.StopsScreen
 import com.mybuds.quick.AddToPhone
-import com.mybuds.quick.BudsWidget
 import com.mybuds.room.RoomListenerService
 import com.mybuds.room.TapActivity
 import com.mybuds.trip.Places
@@ -59,8 +63,6 @@ import com.mybuds.ui.Tab
 import com.mybuds.ui.TestScreen
 import com.mybuds.ui.TestScreenActions
 import com.mybuds.ui.TouchScreen
-import com.mybuds.ui.saveFinish
-import com.mybuds.ui.savedFinish
 
 class MainActivity : ComponentActivity() {
     private val model get() = hub
@@ -88,8 +90,7 @@ class MainActivity : ComponentActivity() {
             toRoom = intent.hasExtra(EXTRA_ROOM)
         }
         setContent {
-            var finish by remember { mutableStateOf(savedFinish()) }
-            MybudsTheme(finish = finish) {
+            MybudsTheme {
                 var allowed by remember { mutableStateOf(hasPermissions()) }
                 var refused by rememberSaveable { mutableStateOf(false) }
                 var unrestricted by remember { mutableStateOf(isUnrestricted()) }
@@ -173,6 +174,15 @@ class MainActivity : ComponentActivity() {
                     toRoom = false
                 }
                 LaunchedEffect(shared) { if (shared != null) page = Page.STOPS }
+                // Suggestions for someone new. Anyone already using an automation has found their way.
+                var starting by remember { mutableStateOf(!look.getBoolean(KEY_STARTED, false) && !model.rule.value.anyOn) }
+                fun updateRule(rule: RuleSettings) {
+                    val turnedOn = rule.anyOn && !state.rule.anyOn
+                    val warningsOn = rule.sendsWarnings && !state.rule.sendsWarnings
+                    model.updateRule(rule)
+                    if ((turnedOn || warningsOn) && !notificationsOn) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    if (turnedOn) AutomationService.start(this@MainActivity)
+                }
                 val buds = model.session
                 LaunchedEffect(page) { buds.forgetFailure() }
                 val budsActions = remember {
@@ -202,21 +212,24 @@ class MainActivity : ComponentActivity() {
                                     if (state.rule.anyOn) AutomationService.start(this@MainActivity) else model.connect()
                                 },
                                 setMode = buds::setMode,
-                                setFinish = {
-                                    finish = it
-                                    saveFinish(it)
-                                    BudsWidget.show(this@MainActivity)
+                                updateRule = ::updateRule,
+                                doneStarting = {
+                                    starting = false
+                                    look.edit { putBoolean(KEY_STARTED, true) }
                                 },
-                                openAutomations = { page = Page.AUTOMATIONS },
                                 openTouch = {
                                     side = it
                                     page = Page.TOUCH
                                 },
-                                openDual = { page = Page.DUAL },
+                                openRoom = { page = Page.ROOM },
+                                openStops = { page = Page.STOPS },
                                 openFind = { page = Page.FIND },
-                                openDiagnostics = { page = Page.DIAGNOSTICS },
+                                openSettings = { page = Page.SETTINGS },
                                 openBluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
                             ),
+                            starting = starting,
+                            onTheWayTo = trip?.stop?.name,
+                            listening = roomState.listening,
                         )
                         Page.AUTOMATIONS -> AutomationsScreen(
                             state.rule,
@@ -224,24 +237,9 @@ class MainActivity : ComponentActivity() {
                             unrestricted,
                             notificationsOn,
                             AutomationActions(
-                                updateRule = { rule ->
-                                    val turnedOn = rule.anyOn && !state.rule.anyOn
-                                    val warningsOn = rule.sendsWarnings && !state.rule.sendsWarnings
-                                    model.updateRule(rule)
-                                    if ((turnedOn || warningsOn) && !notificationsOn) {
-                                        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                    if (turnedOn) {
-                                        AutomationService.start(this@MainActivity)
-                                    }
-                                },
-                                openApps = { page = Page.APPS },
+                                updateRule = ::updateRule,
+                                openPause = { page = Page.PAUSE },
                                 openAppSounds = { page = Page.APP_SOUNDS },
-                                openStops = { page = Page.STOPS },
-                                openRoom = { page = Page.ROOM },
-                                addWidget = { AddToPhone.widget(this@MainActivity) },
-                                addNoiseTile = { AddToPhone.noiseTile(this@MainActivity) },
-                                addRoomTile = { AddToPhone.roomTile(this@MainActivity) },
                                 openAppSettings = ::openAppSettings,
                                 openNotificationSettings = {
                                     open(
@@ -250,8 +248,24 @@ class MainActivity : ComponentActivity() {
                                     )
                                 },
                             ),
-                            onTheWayTo = trip?.stop?.name,
-                            listening = roomState.listening,
+                        )
+                        Page.PAUSE -> PauseScreen(state.rule, ::updateRule, { page = Page.APPS }, back)
+                        Page.SETTINGS -> SettingsScreen(
+                            state.selected?.name.orEmpty(), unrestricted,
+                            SettingsActions(
+                                addWidget = { AddToPhone.widget(this@MainActivity) },
+                                addNoiseTile = { AddToPhone.noiseTile(this@MainActivity) },
+                                addRoomTile = { AddToPhone.roomTile(this@MainActivity) },
+                                addPauseTile = { AddToPhone.pauseTile(this@MainActivity) },
+                                openDual = { page = Page.DUAL },
+                                changeBuds = {
+                                    model.select(null)
+                                    page = Page.BUDS
+                                },
+                                openAppSettings = ::openAppSettings,
+                                openDiagnostics = { page = Page.DIAGNOSTICS },
+                                back = back,
+                            ),
                         )
                         Page.SOUND -> SoundScreen(state.buds, budsActions, buds::readSound)
                         Page.TOUCH -> TouchScreen(state.buds, side, { side = it }, budsActions, buds::readTouch, room = roomSettings, setRoomTap = ::setRoomTap)
@@ -364,6 +378,7 @@ class MainActivity : ComponentActivity() {
                         tabOf = { it.tab },
                         showTabs = state.selected != null,
                         openTab = { tab -> page = Page.entries.first { it.tab == tab } },
+                        depthOf = { it.depth },
                     ) { Show(it) }
                 } else {
                     PermissionScreen(
@@ -375,6 +390,8 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private val look get() = getSharedPreferences("look", MODE_PRIVATE)
 
     private fun hasPermissions() =
         PERMISSIONS.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
@@ -417,13 +434,20 @@ class MainActivity : ComponentActivity() {
     /** Every page. One without a [tab] is opened from another page, and Back returns there. */
     private enum class Page(val tab: Tab? = null) {
         BUDS(Tab.BUDS), AUTOMATIONS(Tab.AUTOMATIONS), SOUND(Tab.SOUND), TOUCH(Tab.TOUCH),
-        APPS, APP_SOUNDS, STOPS, ROOM, DUAL, FIND, DIAGNOSTICS;
+        ROOM, STOPS, FIND, SETTINGS, DUAL, DIAGNOSTICS, PAUSE, APPS, APP_SOUNDS;
 
-        val from: Page get() = if (this == APPS || this == APP_SOUNDS || this == STOPS || this == ROOM) AUTOMATIONS else BUDS
+        val from: Page get() = when (this) {
+            APPS -> PAUSE
+            PAUSE, APP_SOUNDS -> AUTOMATIONS
+            DUAL, DIAGNOSTICS -> SETTINGS
+            else -> BUDS
+        }
+        val depth: Int get() = if (tab != null) 0 else from.depth + 1
     }
 
     companion object {
         private const val EXTRA_ROOM = "room"
+        private const val KEY_STARTED = "started"
         private val PERMISSIONS = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
 
         fun openRoom(context: Context) =

@@ -33,17 +33,12 @@ import kotlin.math.roundToInt
 /** Which bud, as the buds number them. */
 enum class Side(val bud: Int, val label: String) { LEFT(1, "Left"), RIGHT(2, "Right") }
 
-/** The colours the Nord Buds 3 are sold in, as light, middle and shade of the same plastic. */
-enum class Finish(
-    val label: String,
-    internal val light: Color,
-    internal val mid: Color,
-    internal val shade: Color,
-    internal val mark: Color,
-) {
-    GRAY("Harmonic Gray", Color(0xFF85898D), Color(0xFF4C5054), Color(0xFF25282B), Color(0xFFF1F3F4)),
-    WHITE("Melodic White", Color(0xFFFFFFFF), Color(0xFFEDF0F2), Color(0xFFAFBAC1), Color(0xFF33393D)),
-    BLUE("Chromatic Blue", Color(0xFFC3D3DF), Color(0xFF8BA1B2), Color(0xFF526777), Color(0xFF1B2932)),
+/** Harmonic Gray, as light, middle and shade of the same plastic. */
+private object Plastic {
+    val light = Color(0xFF85898D)
+    val mid = Color(0xFF4C5054)
+    val shade = Color(0xFF25282B)
+    val mark = Color(0xFFF1F3F4)
 }
 
 /** The side that faces the ear, with the L or R mark, or the side that is touched. */
@@ -103,23 +98,23 @@ private class Shapes(val flip: Boolean) {
 
 /** One earbud. Decorative: the text beside it carries the meaning. */
 @Composable
-fun Bud(side: Side, finish: Finish, modifier: Modifier = Modifier, face: Face = Face.EAR) {
+fun Bud(side: Side, modifier: Modifier = Modifier, face: Face = Face.EAR) {
     // Turning a bud over mirrors its outline.
     val shapes = remember(side, face) { Shapes((side == Side.RIGHT) == (face == Face.EAR)) }
     val accent = BadgeColors.of(side)
     Canvas(modifier.aspectRatio(W / H)) {
         scale(size.width / W, size.height / H, Offset.Zero) {
-            if (face == Face.EAR) earSide(shapes, side, finish, accent) else touchSide(shapes, finish)
+            if (face == Face.EAR) earSide(shapes, side, accent) else touchSide(shapes)
         }
     }
 }
 
 /** The ear side of a bud as a bitmap, for the home screen widget, which can't draw. */
-internal fun budPicture(side: Side, finish: Finish, height: Int): Bitmap {
+internal fun budPicture(side: Side, height: Int): Bitmap {
     val picture = ImageBitmap((height * W / H).roundToInt(), height)
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(picture), Size(picture.width.toFloat(), height.toFloat())) {
         scale(size.width / W, size.height / H, Offset.Zero) {
-            earSide(Shapes(flip = side == Side.RIGHT), side, finish, BadgeColors.of(side))
+            earSide(Shapes(flip = side == Side.RIGHT), side, BadgeColors.of(side))
         }
     }
     return picture.asAndroidBitmap()
@@ -127,17 +122,17 @@ internal fun budPicture(side: Side, finish: Finish, height: Int): Bitmap {
 
 // The light always comes from the upper left, so shading is never mirrored.
 
-private fun DrawScope.earSide(s: Shapes, side: Side, finish: Finish, accent: Color) {
-    stem(s, finish)
+private fun DrawScope.earSide(s: Shapes, side: Side, accent: Color) {
+    stem(s)
     // The body's shadow on the stem.
     clipPath(s.stem) {
         drawCircle(
-            Brush.radialGradient(0.8f to finish.shade.copy(alpha = 0.75f), 1f to Color.Transparent, center = Offset(s.x(84f), 92f), radius = 76f),
+            Brush.radialGradient(0.8f to Plastic.shade.copy(alpha = 0.75f), 1f to Color.Transparent, center = Offset(s.x(84f), 92f), radius = 76f),
             76f, Offset(s.x(84f), 92f),
         )
     }
-    tip(s, finish)
-    body(s, finish)
+    tip(s)
+    body(s)
 
     val centre = Offset(s.x(80f), 80f)
     drawCircle(accent, 25f, centre)
@@ -145,69 +140,69 @@ private fun DrawScope.earSide(s: Shapes, side: Side, finish: Finish, accent: Col
 
     // The microphone near the foot of the stem.
     rotate(if (s.flip) 6f else -6f, Offset(s.x(70f), 226f)) {
-        drawRoundRect(finish.shade, Offset(s.x(70f) - 5f, 217f), Size(10f, 16f), CornerRadius(5f))
-        drawRoundRect(finish.light.copy(alpha = 0.7f), Offset(s.x(70f) - 5f, 217f), Size(10f, 16f), CornerRadius(5f), Stroke(1.2f))
+        drawRoundRect(Plastic.shade, Offset(s.x(70f) - 5f, 217f), Size(10f, 16f), CornerRadius(5f))
+        drawRoundRect(Plastic.light.copy(alpha = 0.7f), Offset(s.x(70f) - 5f, 217f), Size(10f, 16f), CornerRadius(5f), Stroke(1.2f))
     }
 }
 
-private fun DrawScope.touchSide(s: Shapes, finish: Finish) {
-    tip(s, finish)
-    body(s, finish)
+private fun DrawScope.touchSide(s: Shapes) {
+    tip(s)
+    body(s)
     // The stem's shadow on the body.
     clipPath(s.body) {
         rotate(if (s.flip) 6f else -6f, Offset(s.x(60f), 120f)) {
-            drawRoundRect(finish.shade.copy(alpha = 0.35f), Offset(s.x(60f) - 30f, 56f), Size(62f, 200f), CornerRadius(30f))
+            drawRoundRect(Plastic.shade.copy(alpha = 0.35f), Offset(s.x(60f) - 30f, 56f), Size(62f, 200f), CornerRadius(30f))
         }
     }
-    stem(s, finish)
+    stem(s)
     rotate(if (s.flip) 6f else -6f, Offset(s.x(62f), 96f)) {
         val recess = Rect(Offset(s.x(62f), 96f), 13f).let { Rect(it.left, it.top - 12f, it.right, it.bottom + 12f) }
         val shape = Path().apply { addRoundRect(RoundRect(recess, CornerRadius(13f))) }
-        drawPath(shape, Brush.verticalGradient(listOf(finish.shade, finish.mid), recess.top, recess.bottom))
-        drawPath(shape, Brush.verticalGradient(listOf(finish.shade, finish.light), recess.top, recess.bottom), style = Stroke(1.6f))
+        drawPath(shape, Brush.verticalGradient(listOf(Plastic.shade, Plastic.mid), recess.top, recess.bottom))
+        drawPath(shape, Brush.verticalGradient(listOf(Plastic.shade, Plastic.light), recess.top, recess.bottom), style = Stroke(1.6f))
     }
 }
 
-private fun DrawScope.stem(s: Shapes, finish: Finish) {
+private fun DrawScope.stem(s: Shapes) {
     val left = minOf(s.x(26f), s.x(94f))
     drawPath(
         s.stem,
         Brush.linearGradient(
-            0f to finish.mid, 0.28f to finish.light, 0.55f to finish.mid, 1f to finish.shade,
+            0f to Plastic.mid, 0.28f to Plastic.light, 0.55f to Plastic.mid, 1f to Plastic.shade,
             start = Offset(left, 150f), end = Offset(left + 66f, 162f),
         ),
     )
-    drawPath(s.stem, Brush.verticalGradient(0.7f to Color.Transparent, 1f to finish.shade.copy(alpha = 0.55f), startY = 60f, endY = 254f))
-    rim(s.stem, finish)
+    drawPath(s.stem, Brush.verticalGradient(0.7f to Color.Transparent, 1f to Plastic.shade.copy(alpha = 0.55f), startY = 60f, endY = 254f))
+    rim(s.stem)
 }
 
-private fun DrawScope.body(s: Shapes, finish: Finish) {
+private fun DrawScope.body(s: Shapes) {
     drawPath(
         s.body,
         Brush.radialGradient(
-            0f to finish.light, 0.5f to finish.mid, 1f to finish.shade,
+            0f to Plastic.light, 0.5f to Plastic.mid, 1f to Plastic.shade,
             center = Offset(s.x(84f) - 26f, 48f), radius = 122f,
         ),
     )
-    rim(s.body, finish)
+    rim(s.body)
 }
 
-private fun DrawScope.tip(s: Shapes, finish: Finish) {
-    drawPath(s.neck, finish.shade)
+private fun DrawScope.tip(s: Shapes) {
+    drawPath(s.neck, Plastic.shade)
     drawPath(
         s.tip,
         Brush.radialGradient(
-            0f to finish.light, 0.45f to finish.mid, 1f to finish.shade,
+            0f to Plastic.light, 0.45f to Plastic.mid, 1f to Plastic.shade,
             center = Offset(s.x(168f) - 8f, 44f), radius = 92f,
         ),
     )
-    rim(s.tip, finish)
+    rim(s.tip)
 }
 
 /** A thin lit edge, so a dark bud still stands out from a dark page and a light one from a light page. */
-private fun DrawScope.rim(path: Path, finish: Finish) = drawPath(
+private fun DrawScope.rim(path: Path) = drawPath(
     path,
-    Brush.verticalGradient(listOf(finish.light.copy(alpha = 0.9f), finish.shade.copy(alpha = 0.6f)), 20f, 200f),
+    Brush.verticalGradient(listOf(Plastic.light.copy(alpha = 0.9f), Plastic.shade.copy(alpha = 0.6f)), 20f, 200f),
     style = Stroke(1.4f),
 )
 
@@ -228,7 +223,7 @@ private fun DrawScope.letter(side: Side, centre: Offset) {
 
 /** The charging case, closed: a wide pebble with its light. */
 @Composable
-fun Case(finish: Finish, charging: Boolean, modifier: Modifier = Modifier) {
+fun Case(charging: Boolean, modifier: Modifier = Modifier) {
     Canvas(modifier.aspectRatio(120f / 92f)) {
         scale(size.width / 120f, size.height / 92f, Offset.Zero) {
             val shell = Path().apply {
@@ -242,15 +237,15 @@ fun Case(finish: Finish, charging: Boolean, modifier: Modifier = Modifier) {
             drawPath(
                 shell,
                 Brush.radialGradient(
-                    0f to finish.light, 0.5f to finish.mid, 1f to finish.shade,
+                    0f to Plastic.light, 0.5f to Plastic.mid, 1f to Plastic.shade,
                     center = Offset(42f, 18f), radius = 98f,
                 ),
             )
             val seam = Path().apply { moveTo(3f, 38f); quadraticTo(60f, 50f, 117f, 38f) }
-            drawPath(seam, finish.shade, style = Stroke(1.6f))
-            drawPath(Path().apply { addPath(seam, Offset(0f, 1.6f)) }, finish.light.copy(alpha = 0.6f), style = Stroke(1f))
-            drawCircle(if (charging) Color(0xFF5BE08A) else finish.shade, 2.6f, Offset(60f, 62f))
-            rim(shell, finish)
+            drawPath(seam, Plastic.shade, style = Stroke(1.6f))
+            drawPath(Path().apply { addPath(seam, Offset(0f, 1.6f)) }, Plastic.light.copy(alpha = 0.6f), style = Stroke(1f))
+            drawCircle(if (charging) Color(0xFF5BE08A) else Plastic.shade, 2.6f, Offset(60f, 62f))
+            rim(shell)
         }
     }
 }

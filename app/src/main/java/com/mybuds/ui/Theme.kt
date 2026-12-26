@@ -111,8 +111,6 @@ private val DarkSides = Sides(Color(0xFF6DB3EC), Color(0xFFF58372))
 internal val LocalSides = staticCompositionLocalOf { BadgeColors }
 internal val LocalGrounds = staticCompositionLocalOf { LightGrounds }
 
-internal val LocalFinish = staticCompositionLocalOf { Finish.GRAY }
-
 private val LightGrounds = Grounds(Color(0xFFB1CADA), Color(0xFFD3D9DC), Color(0xFFC4E6EC))
 private val DarkGrounds = Grounds(Color(0xFF17344A), Color(0xFF272D31), Color(0xFF255763))
 
@@ -141,11 +139,10 @@ private val Corners = Shapes(
 )
 
 @Composable
-fun MybudsTheme(dark: Boolean = isSystemInDarkTheme(), finish: Finish = Finish.GRAY, content: @Composable () -> Unit) {
+fun MybudsTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalGrounds provides if (dark) DarkGrounds else LightGrounds,
         LocalSides provides if (dark) DarkSides else BadgeColors,
-        LocalFinish provides finish,
     ) {
         MaterialTheme(colorScheme = if (dark) Dark else Light, shapes = Corners, typography = Type, content = content)
     }

@@ -16,10 +16,8 @@ import com.mybuds.protocol.ANC_MODE
 import com.mybuds.protocol.BatteryLevel
 import com.mybuds.protocol.OFF_MODE
 import com.mybuds.protocol.TRANSPARENCY_MODE
-import com.mybuds.ui.Finish
 import com.mybuds.ui.Side
 import com.mybuds.ui.budPicture
-import com.mybuds.ui.savedFinish
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.combine
@@ -73,23 +71,22 @@ class BudsWidget : AppWidgetProvider() {
 
         /** Android picks the largest one that fits, also while the widget is being resized. */
         private fun forEverySize(context: Context, status: BudsStatus): RemoteViews {
-            val finish = context.savedFinish()
             return RemoteViews(
                 mapOf(
-                    SizeF(180f, 80f) to draw(context, status, finish, small = true),
-                    SizeF(290f, 130f) to draw(context, status, finish),
+                    SizeF(180f, 80f) to draw(context, status, small = true),
+                    SizeF(290f, 130f) to draw(context, status),
                 ),
             )
         }
 
         /** [small] leaves out the drawings and names the buds with a letter instead. */
-        internal fun draw(context: Context, status: BudsStatus, finish: Finish, small: Boolean = false) =
+        internal fun draw(context: Context, status: BudsStatus, small: Boolean = false) =
             RemoteViews(context.packageName, R.layout.widget_buds).apply {
                 // Resources, not colours, so the widget follows the phone into dark mode by itself.
                 setInt(android.R.id.background, "setBackgroundResource", ground(status.mode))
                 setTextViewText(R.id.line, status.line)
-                bud(context, status, Side.LEFT, status.left, finish.takeUnless { small }, R.id.left_bud, R.id.left_level, R.id.left_charging)
-                bud(context, status, Side.RIGHT, status.right, finish.takeUnless { small }, R.id.right_bud, R.id.right_level, R.id.right_charging)
+                bud(context, status, Side.LEFT, status.left, small, R.id.left_bud, R.id.left_level, R.id.left_charging)
+                bud(context, status, Side.RIGHT, status.right, small, R.id.right_bud, R.id.right_level, R.id.right_charging)
                 for (button in BUTTONS) {
                     val chosen = button.mode == status.mode
                     setInt(button.id, "setBackgroundResource", if (chosen) R.drawable.widget_chosen else R.drawable.widget_choice)
@@ -108,14 +105,14 @@ class BudsWidget : AppWidgetProvider() {
             }
 
         private fun RemoteViews.bud(
-            context: Context, status: BudsStatus, side: Side, level: BatteryLevel?, finish: Finish?, picture: Int, text: Int, charging: Int,
+            context: Context, status: BudsStatus, side: Side, level: BatteryLevel?, small: Boolean, picture: Int, text: Int, charging: Int,
         ) {
             val height = (BUD_HEIGHT_DP * context.resources.displayMetrics.density).toInt()
-            setViewVisibility(picture, if (finish == null) View.GONE else View.VISIBLE)
-            if (finish != null) setImageViewBitmap(picture, budPicture(side, finish, height))
+            setViewVisibility(picture, if (small) View.GONE else View.VISIBLE)
+            if (!small) setImageViewBitmap(picture, budPicture(side, height))
             setInt(picture, "setImageAlpha", if (status.connected) 255 else 110)
             val shown = level?.let { "${it.percent}%" } ?: "–"
-            setTextViewText(text, if (finish == null) "${side.label.first()} $shown" else shown)
+            setTextViewText(text, if (small) "${side.label.first()} $shown" else shown)
             setViewVisibility(charging, if (level?.charging == true) View.VISIBLE else View.GONE)
             setContentDescription(
                 text,

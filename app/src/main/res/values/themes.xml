@@ -1,6 +1,5 @@
 <resources>
     <color name="window">#EDF1F3</color>
-    <color name="icon_ground">#1B4B66</color>
     <!-- The widget's colours, the same as in ui/Theme.kt. -->
     <color name="widget_anc">#B1CADA</color>
     <color name="widget_off">#D3D9DC</color>

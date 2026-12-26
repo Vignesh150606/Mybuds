@@ -1,5 +1,12 @@
 package com.mybuds
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Image
 import android.graphics.Bitmap
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -43,7 +50,9 @@ import com.mybuds.ui.AutomationsScreen
 import com.mybuds.ui.BudsActions
 import com.mybuds.ui.DualConnectionScreen
 import com.mybuds.ui.FindScreen
-import com.mybuds.ui.Finish
+import com.mybuds.ui.PauseScreen
+import com.mybuds.ui.SettingsActions
+import com.mybuds.ui.SettingsScreen
 import com.mybuds.ui.GestureChoices
 import com.mybuds.ui.HomeActions
 import com.mybuds.ui.HomeScreen
@@ -88,8 +97,8 @@ abstract class ScreenshotTest {
 
     protected val on = RuleSettings(switchOnPause = true, duringCalls = true, lowBatteryPercent = 20)
 
-    protected fun shoot(name: String, dark: Boolean = false, finish: Finish = Finish.GRAY, content: @Composable () -> Unit) {
-        compose.setContent { MybudsTheme(dark, finish, content) }
+    protected fun shoot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+        compose.setContent { MybudsTheme(dark, content) }
         val image = compose.onRoot().captureToImage().asAndroidBitmap()
         val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
         file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -97,6 +106,15 @@ abstract class ScreenshotTest {
 }
 
 class HomeScreenshotTest : ScreenshotTest() {
+    @Test fun logo() = shoot("logo") {
+        Row {
+            Box(Modifier.size(180.dp)) {
+                Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.fillMaxSize())
+                Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize())
+            }
+            Image(painterResource(R.drawable.ic_launcher_monochrome), null, Modifier.size(180.dp).background(Color.Black))
+        }
+    }
     @Test fun apps() = shoot("apps") {
         val apps = listOf(MediaApp("a", "Podcasts"), MediaApp("b", "Spotify"), MediaApp("c", "YouTube"))
         AppsScreen(ready.copy(apps = apps, rule = on.copy(ignoredApps = setOf("a"))), true, {}, {}, {}, {})
@@ -115,9 +133,16 @@ class HomeScreenshotTest : ScreenshotTest() {
     }
     @Test fun homeAnc() = shoot("home-anc") { Home(inMode(1).copy(timeLeft = TimeLeft(290, false))) }
     @Test fun homeAncDark() = shoot("home-anc-dark", dark = true) { Home(inMode(1)) }
-    @Test fun homeOff() = shoot("home-off", finish = Finish.WHITE) { Home(inMode(2)) }
-    @Test fun homeTransparency() = shoot("home-transparency", finish = Finish.BLUE) { Home(inMode(4)) }
-    @Test fun homeTransparencyDark() = shoot("home-transparency-dark", dark = true, finish = Finish.WHITE) { Home(inMode(4)) }
+    @Test fun homeOff() = shoot("home-off") { Home(inMode(2)) }
+    @Test fun homeTransparency() = shoot("home-transparency") { Home(inMode(4)) }
+    @Test fun homeTransparencyDark() = shoot("home-transparency-dark", dark = true) { Home(inMode(4)) }
+    @Test @Config(qualifiers = "w411dp-h1200dp-xhdpi") fun homeStarting() = shoot("home-starting") {
+        AppFrame(Tab.BUDS, { it }, true, {}) { HomeScreen(ready.copy(timeLeft = TimeLeft(290, false)), HomeActions(), starting = true) }
+    }
+    @Test fun pause() = shoot("pause") { PauseScreen(on, {}, {}, {}) }
+    @Test fun pauseOff() = shoot("pause-off", dark = true) { PauseScreen(RuleSettings(), {}, {}, {}) }
+    @Test @Config(qualifiers = "w411dp-h1000dp-xhdpi") fun settings() = shoot("settings") { SettingsScreen(buds.name, true, SettingsActions()) }
+    @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1700dp-xhdpi") fun settingsLargeText() = shoot("settings-large-text", dark = true) { SettingsScreen(buds.name, false, SettingsActions()) }
     @Test fun homeIdle() = shoot("home-idle") { Home(ready.copy(buds = BudsState())) }
     @Test fun homeConnecting() = shoot("home-connecting", dark = true) { Home(ready.copy(buds = BudsState(Connection.Trying("Classic")))) }
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun homeOneBudUnknown() = shoot("home-unknown-battery") {
@@ -205,7 +230,7 @@ class SettingsScreenshotTest : ScreenshotTest() {
         RoomScreen(tapped, RoomSettings(tapShortcut = true, stopAfterMinutes = 120), RoomState(problem = "Your buds disconnected."), true, RoomActions())
     }
     @Test fun roomNoBuds() = shoot("room-no-buds") { RoomScreen(BudsState(), RoomSettings(), RoomState(problem = "Connect your buds first."), false, RoomActions()) }
-    @Test fun touchRight() = shoot("touch-right-dark", dark = true, finish = Finish.WHITE) { Touch(set, Side.RIGHT) }
+    @Test fun touchRight() = shoot("touch-right-dark", dark = true) { Touch(set, Side.RIGHT) }
     @Test @Config(fontScale = 1.5f, qualifiers = "w360dp-h1300dp-xhdpi") fun touchLargeText() = shoot("touch-large-text") { Touch(set, Side.LEFT) }
     @Test fun gesture() = shoot("gesture-sheet") { Surface { GestureChoices(Side.RIGHT, Gesture.DOUBLE_TAP, TouchAction.NEXT) } }
     @Test fun finding() = shoot("finding") { FindScreen(set.copy(finding = true), BudsActions(), {}) }
